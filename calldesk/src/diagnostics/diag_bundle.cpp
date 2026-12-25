@@ -248,12 +248,10 @@ BundleResult build_diag_bundle(const BundleRequest& req) {
 
     if (req.single_call) {
         // ---- 单通导出：时间窗内日志 / AI 通讯 / 转写 / 裁剪后的 pcap ----
-        int lines = 0;
         for (const auto& e : req.recent_entries) {
             if (req.from_ms > 0 && e.ts_ms < req.from_ms) continue;
             if (req.to_ms > 0 && e.ts_ms > req.to_ms) continue;
             log_text += mask_text_line(fmt.format_entry(e)) + "\n";
-            ++lines;
         }
         entries.push_back(ZipEntry{"logs/call.log", log_text});
         res.log_files = 1;

@@ -192,7 +192,6 @@ std::string uuid_v4() {
 }
 
 std::string stable_call_uuid(const std::string& internal_call_id) {
-    static const char* kHex = "0123456789abcdef";
     bool uuid_like = internal_call_id.size() == 36;
     if (uuid_like) {
         for (size_t i = 0; i < internal_call_id.size(); ++i) {

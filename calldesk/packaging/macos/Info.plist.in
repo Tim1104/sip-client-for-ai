@@ -8,6 +8,12 @@
     <string>CallDesk AI</string>
     <key>CFBundleIdentifier</key>
     <string>cn.calldesk.app</string>
+    <key>CFBundleExecutable</key>
+    <string>calldesk</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
     <key>CFBundleVersion</key>
     <string>@PROJECT_VERSION@</string>
     <key>CFBundleShortVersionString</key>

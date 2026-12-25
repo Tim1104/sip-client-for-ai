@@ -115,8 +115,8 @@ AppController::AppController(AppPaths paths, AppDeps deps, bool demo_seed)
     // CALLDESK_FORCE_MOCK_SIP=1 指定）时回退 MockSipEngine（离线演示/自动化测试）。
     bool using_real_sip = false;
     const char* force_mock_env = std::getenv("CALLDESK_FORCE_MOCK_SIP");
-    const bool force_mock = force_mock_env && std::string(force_mock_env) == "1";
 #ifdef CALLDESK_HAVE_PJSIP
+    const bool force_mock = force_mock_env && std::string(force_mock_env) == "1";
     if (!force_mock) {
         auto real = std::make_unique<sip::PjsipEngine>();
         if (real->ready()) {
@@ -128,6 +128,8 @@ AppController::AppController(AppPaths paths, AppDeps deps, bool demo_seed)
             diag_.warn("sip", "PJSIP 初始化失败，回退 MockSipEngine", clock_.now_ms());
         }
     }
+#else
+    (void)force_mock_env;
 #endif
     if (!using_real_sip) {
         auto mock = std::make_unique<sip::MockSipEngine>();

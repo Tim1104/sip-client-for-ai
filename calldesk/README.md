@@ -14,21 +14,62 @@
 | `docs/decisions.md` | 已拍板决策日志（GPLv3、范围原则、凭证位置、转联系人…） |
 | `../AGENTS.md` | 给 AI 协作者的项目约定 |
 
-## 当前状态（M0 进行中）
+## 当前状态
 
-- ✅ **M0 部分完成**：工程目录、GPLv3 许可与合规文件、CMake 骨架、`src/core/rules/` 纯 C++ 规则库（AI 连接校验、遥测地址、兜底号码/触发条件/并发、转人工候选、`transfer_to_contact` 解析、`transfer_to_extension` 校验），**63 条断言全部通过**。
-- ⬜ **未开始**：Qt 6 UI（M0 剩余项 + M1）、PJSIP 适配、其余模块均为带 README 的空目录。
-- 本机（macOS arm64）当前只有 `clang++`：没有 `cmake`、Qt 6、PJSIP（需由用户侧安装或新任务内先装）。
+- ✅ **全部模块已实现**：core 规则、SIP（PJSIP 2.14 真实引擎 + Mock）、媒体桥与双声道录音、AI（Pipecat WS + RTVI）、实时转写与 TXT/SRT 导出、邮件（真实 SMTP SSL/STARTTLS）、遥测（HTTPS）、诊断包（PRD 7.7.3）与 SIP 抓包、更新器、Qt 6 桌面 UI（8 视图 + 3 浮层）。
+- 离线单测 **113 组 3837 断言**全部通过。
+- 待真实环境复测：SIP PBX 注册/通话/DTMF、真实声卡设备枚举与自检、公网 SMTP 授权码发送。
 
 ## 构建与测试
 
-```sh
-# 方式一：零依赖单测（只需要 clang++ / g++，已在本机验证通过）
-./tests/run_tests.sh
+### 1. 零依赖单测（仅需 clang++ / g++，无需 CMake、Qt、PJSIP）
 
-# 方式二：CMake（有 cmake 时；无 Qt/PJSIP 也能构建 core 与测试）
-cmake -S . -B build && cmake --build build && ctest --test-dir build --output-on-failure
+```sh
+./tests/run_tests.sh        # 规则单测：63 条断言
+./tests/run_all_tests.sh    # 全量纯逻辑单测：113 组 3837 断言（约 20 s；不含 *_qt.cpp 与 pjsip_*.cpp）
 ```
+
+### 2. CMake 完整构建（含 Qt UI 与 PJSIP 真实引擎）
+
+依赖：CMake ≥ 3.16、Qt 6.8（需 qtwebsockets、qtmultimedia 模块）、PJSIP 2.14 静态库（`./scripts/build_pjsip.sh 2.14.1` 安装到 `third_party/pjsip`，已启用 OpenSSL 3）。无 Qt 时 CMake 只构建 core 与单测；无 PJSIP 时 `CALLDESK_WITH_PJSIP=OFF` 仍可构建（SIP 用 Mock）。
+
+```sh
+cmake -S . -B build-qt -DCMAKE_PREFIX_PATH=/path/to/Qt/6.8.3/macos \
+      -DCALLDESK_BUILD_TESTS=ON -DCALLDESK_WITH_PJSIP=ON
+cmake --build build-qt --target calldesk calldesk_unit_tests calldesk_rules_test -j 8
+
+./build-qt/calldesk_rules_test          # 规则单测：63 断言
+./build-qt/calldesk_unit_tests          # 全量单测（含 Qt 相关）：113 组 3837 断言
+ctest --test-dir build-qt --output-on-failure
+```
+
+> 本机当前工具链装在临时目录（`/tmp/tools` 的 cmake、`/tmp/qt/6.8.3/macos` 的 Qt），重启后可能被清理，可按需用 `python3 -m pip install --target /tmp/tools cmake ninja aqtinstall` 与 `aqt install-qt mac desktop 6.8.3 clang_64 --modules qtwebsockets qtmultimedia` 重装。
+
+### 3. 运行
+
+```sh
+# 正常 GUI 启动（默认真实传输：遥测 HTTPS / AI WebSocket / SMTP / 真实 SIP；数据目录见 CALLDESK_DATA_DIR）
+./build-qt/calldesk.app/Contents/MacOS/calldesk
+
+# 离线/离屏冒烟（自动截 16 张界面图后退出，返回码 0）
+QT_QPA_PLATFORM=offscreen CALLDESK_DATA_DIR=/tmp/calldesk-data \
+  CALLDESK_OFFLINE=1 CALLDESK_FORCE_MOCK_SIP=1 CALLDESK_SHOT_DIR=/tmp/calldesk-shots \
+  ./build-qt/calldesk.app/Contents/MacOS/calldesk
+```
+
+常用环境变量：`CALLDESK_OFFLINE=1`（遥测/AI/邮件回退离线桩）、`CALLDESK_FORCE_MOCK_SIP=1`（强制 Mock SIP）、`CALLDESK_DATA_DIR=<目录>`（数据目录）、`CALLDESK_DEMO=0`（不写演示种子）、`CALLDESK_SIP_NO_AUDIO=1`（禁用声卡）、`CALLDESK_SIP_SELFTEST=reg|<号码>` / `CALLDESK_AI_SELFTEST=<分机|test>` / `CALLDESK_SMTP_SELFTEST=host:port:mode`（联调自检）。
+
+### 4. macOS 打包（独立可运行 .app / zip / dmg）
+
+```sh
+QTDIR=/path/to/Qt/6.8.3/macos ./scripts/package_macos.sh
+```
+
+脚本把 `build-qt/calldesk.app` 复制为 `CallDesk AI.app`，用 `macdeployqt` 拷入 Qt 框架/插件/第三方库（OpenSSL、FFmpeg），清理未用 SQL 驱动、补拷 offscreen 平台插件、ad-hoc 签名，输出到仓库上一级 `dist/`：
+- `dist/macOS/CallDesk AI.app`（约 110 MB，自包含，不依赖 Qt 安装目录）
+- `dist/CallDesk-AI-<版本>-macOS-<arch>.zip` / `.dmg`（约 45 / 50 MB）
+
+说明：当前为 arm64 单架构、ad-hoc 签名、未公证（首次打开若被 Gatekeeper 拦截：右键 → 打开，或 `xattr -dr com.apple.quarantine "/Applications/CallDesk AI.app"`）。正式发布需 Developer ID 签名 + 公证（`CODESIGN_IDENTITY` 可覆盖签名标识）。
 
 ## 目录
 
