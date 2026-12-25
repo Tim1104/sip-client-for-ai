@@ -1,0 +1,56 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build-and-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            name: linux
+          - os: macos-14
+            name: macos
+          - os: windows-2022
+            name: windows
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux build dependencies
+        if: matrix.name == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y cmake g++ libsqlite3-dev
+
+      - name: Zero-dependency rules tests (POSIX)
+        if: matrix.name != 'windows'
+        shell: bash
+        run: ./calldesk/tests/run_tests.sh
+
+      - name: Zero-dependency full unit tests (POSIX)
+        if: matrix.name != 'windows'
+        shell: bash
+        run: ./calldesk/tests/run_all_tests.sh
+
+      - name: Configure (CMake)
+        run: cmake -S calldesk -B calldesk/build-ci -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build (CMake)
+        run: cmake --build calldesk/build-ci --config Release
+
+      - name: Test (ctest)
+        run: ctest --test-dir calldesk/build-ci -C Release --output-on-failure
+
+      - name: License headers (SPDX)
+        if: matrix.name == 'linux'
+        shell: bash
+        run: |
+          missing=0
+          for f in $(git ls-files 'calldesk/src/*.cpp' 'calldesk/src/*.h' 'calldesk/tests/*.cpp'); do
+            if ! head -1 "$f" | grep -q "SPDX-License-Identifier: GPL-3.0-or-later"; then
+              echo "missing SPDX header: $f"; missing=1
+            fi
+          done
+          exit $missing

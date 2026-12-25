@@ -9,30 +9,52 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-option(CALLDESK_WITH_QT "构建 Qt 6 客户端目标（M1 起）" ON)
-option(CALLDESK_WITH_PJSIP "启用 PJSIP 适配（M1 起）" ON)
+option(CALLDESK_WITH_QT "构建 Qt 6 客户端目标" ON)
+option(CALLDESK_WITH_PJSIP "启用 PJSIP 适配" ON)
 option(CALLDESK_BUILD_TESTS "构建单元测试" ON)
 
-# ---- 核心规则库（纯 C++17，不依赖 Qt / PJSIP / 网络，M0 已实现） ----
-add_library(calldesk_core STATIC
-  src/core/rules/config_rules.cpp
-  src/core/rules/transfer_rules.cpp
-)
+set(CALLDESK_SOURCE_URL "https://gitee.com/calldesk/calldesk" CACHE STRING "关于页显示的开源源码地址")
+
+# ---- 核心与各业务模块（纯 C++17，不依赖 Qt / PJSIP；Qt 源文件以 *_qt.cpp 结尾） ----
+set(CORE_DIRS
+  src/core src/storage src/sip src/media src/transcription src/records src/contacts
+  src/ai src/mail src/telemetry src/updater src/diagnostics src/app)
+set(CALLDESK_CORE_SOURCES "")
+foreach(dir IN LISTS CORE_DIRS)
+  file(GLOB_RECURSE _found CONFIGURE_DEPENDS "${dir}/*.cpp")
+  list(APPEND CALLDESK_CORE_SOURCES ${_found})
+endforeach()
+list(FILTER CALLDESK_CORE_SOURCES EXCLUDE REGEX "(_qt\\.cpp$|main_qt\\.cpp$|pjsip_)")
+
+find_package(SQLite3 REQUIRED)
+
+add_library(calldesk_core STATIC ${CALLDESK_CORE_SOURCES})
 target_include_directories(calldesk_core PUBLIC src)
+target_link_libraries(calldesk_core PUBLIC SQLite::SQLite3)
+target_compile_definitions(calldesk_core PUBLIC
+  CALLDESK_VERSION="${PROJECT_VERSION}"
+  CALLDESK_SOURCE_URL="${CALLDESK_SOURCE_URL}")
 target_compile_options(calldesk_core PRIVATE
   $<$<CXX_COMPILER_ID:MSVC>:/W4>
-  $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic>
-)
+  $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic>)
+if(APPLE)
+  target_link_libraries(calldesk_core PUBLIC "-framework Security" "-framework CoreFoundation")
+endif()
 
-# ---- Qt 6（UI 目标在 M1 添加；未安装 Qt 时仍可构建 core 与测试） ----
+# ---- Qt 6 客户端（未安装 Qt 时仍可构建 core 与测试） ----
 if(CALLDESK_WITH_QT)
-  find_package(Qt6 6.5 QUIET COMPONENTS
-    Core Gui Widgets Network WebSockets Sql Multimedia Quick QuickControls2)
+  find_package(Qt6 6.5 QUIET COMPONENTS Core Gui Widgets Network WebSockets Sql Multimedia)
   if(Qt6_FOUND)
-    message(STATUS "Qt6 ${Qt6_VERSION} found (M1: add 'calldesk' executable here and link calldesk_core)")
-    # M1 示例（待 src/app 实现后启用）：
-    # add_executable(calldesk WIN32 MACOSX_BUNDLE src/app/main.cpp)
-    # target_link_libraries(calldesk PRIVATE calldesk_core Qt6::Widgets Qt6::Network ...)
+    message(STATUS "Qt6 ${Qt6_VERSION} found — building calldesk executable")
+    file(GLOB_RECURSE CALLDESK_QT_SOURCES CONFIGURE_DEPENDS
+      "src/app/main_qt.cpp" "src/ui/*_qt.cpp")
+    add_executable(calldesk WIN32 MACOSX_BUNDLE ${CALLDESK_QT_SOURCES})
+    set_target_properties(calldesk PROPERTIES
+      MACOSX_BUNDLE_BUNDLE_NAME "CallDesk AI"
+      MACOSX_BUNDLE_GUI_IDENTIFIER "cn.calldesk.app"
+      MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/Info.plist.in")
+    target_link_libraries(calldesk PRIVATE calldesk_core
+      Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Qt6::WebSockets Qt6::Sql Qt6::Multimedia)
   else()
     message(STATUS "Qt6 not found — skipping client UI target (core library + tests still build)")
   endif()
@@ -43,8 +65,16 @@ if(CALLDESK_WITH_PJSIP)
   find_package(PJSIP QUIET)
   if(PJSIP_FOUND)
     message(STATUS "PJSIP found: ${PJSIP_LIBRARIES}")
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/src/sip/pjsip_engine.cpp")
+      target_sources(calldesk_core PRIVATE src/sip/pjsip_engine.cpp)
+      target_include_directories(calldesk_core PRIVATE ${PJSIP_INCLUDE_DIRS})
+      target_link_libraries(calldesk_core PUBLIC ${PJSIP_LIBRARIES})
+      target_compile_definitions(calldesk_core PUBLIC CALLDESK_HAVE_PJSIP=1)
+    else()
+      message(STATUS "src/sip/pjsip_engine.cpp not present yet — using MockSipEngine")
+    endif()
   else()
-    message(STATUS "PJSIP not found — sip/ adapter stays stubbed (see PRD 3.2 / 7.1)")
+    message(STATUS "PJSIP not found — sip/ uses MockSipEngine (see PRD 3.2 / 7.1)")
   endif()
 endif()
 
@@ -54,4 +84,10 @@ if(CALLDESK_BUILD_TESTS)
   add_executable(calldesk_rules_test tests/rules_test.cpp)
   target_link_libraries(calldesk_rules_test PRIVATE calldesk_core)
   add_test(NAME rules COMMAND calldesk_rules_test)
+
+  file(GLOB_RECURSE UNIT_TEST_SOURCES CONFIGURE_DEPENDS "tests/test_*.cpp")
+  add_executable(calldesk_unit_tests ${UNIT_TEST_SOURCES})
+  target_include_directories(calldesk_unit_tests PRIVATE tests)
+  target_link_libraries(calldesk_unit_tests PRIVATE calldesk_core)
+  add_test(NAME unit COMMAND calldesk_unit_tests)
 endif()
