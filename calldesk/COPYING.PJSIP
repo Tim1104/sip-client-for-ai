@@ -1,0 +1,13 @@
+# PJSIP (pjproject) 许可说明
+
+PJSIP 采用双许可：**GPL v2-or-later** 或 **Teluu 商业许可**。
+
+本项目客户端整体按 **GPL-3.0-or-later** 开源发布，依 PJSIP 的 "or later" 条款使用其 GPL 版，
+**无需 Teluu 商业授权**（详情与义务清单见 `../aicall-ui/PRD.md` 3.3 / 3.3.5）。
+
+- GPL v2 全文：`third_party/COPYING.GPL-2.0`
+- GPL v3 全文：`LICENSE`
+- PJSIP 官方仓库自带的 `COPYING`（含 linking exception 说明）：在 `scripts/build_pjsip.sh`
+  拉取 pjproject 源码后位于 `third_party/pjsip/COPYING`，发布安装包时须一并附带，
+  不得修改或移除其中的版权与许可声明。
+- 对 pjproject 的任何本地修改（patch）必须以 GPL 兼容许可公开，见 `third_party/patches/` 与 PRD 3.3.5 第 4 条。

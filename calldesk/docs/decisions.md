@@ -1,0 +1,26 @@
+# 决策日志（ADR 摘要）
+
+> 每条已拍板决策只记"结论 + 影响 + 原文位置"；完整理由看 PRD。新增决策请追加到表末并注明日期。
+
+| # | 决策 | 结论要点 | 依据 / 见 |
+| --- | --- | --- | --- |
+| D1 | 产品范围 | 只做**呼入接待 + 人工外呼**；**不做** CRM 弹屏、AI 外呼/批量外呼、话术模板、移动端、Web 后台、企业/租户名 | PRD 2.1 / 2.2 |
+| D2 | 范围原则 | **仅 AI 对接协议与遥测/更新协议**以参考实现 `sip-ai-phone` 为准；界面交互、语音偏好（音色/语言/欢迎语/打断/并发）、人工接管时 AI 继续转写、通话中 ws 重连（≤3 次）、转人工目标+兜底号码均**按本方案**。参考实现的服务端 Agent 策略（营业时间、叫醒、动态分机白黑名单、failover、最大时长/RTP 超时、忙时重定向、transfer_method=api）**不进客户端**；manifest 若下发这些键，仅整份校验保存、不驱动本地行为 | PRD 表头「范围原则」、2.1.1、6.9.1、Q34 |
+| D3 | 许可与开源 | 客户端整体 **GPLv3 开源**；SIP 栈用 **PJSIP 2.14+（GPLv2-or-later）**，**不买 Teluu 商业授权**。义务：源码公开（含 pjproject 补丁）、EULA 无附加限制、更新器不硬锁、不走 Mac App Store、同进程无闭源、第一天加 CLA、SBOM/许可扫描。已发布 GPL 版本不可撤回；将来闭源版需买授权或切 baresip + libre | PRD 3.3、3.3.5、Q3 |
+| D4 | 凭证位置 | SIP 密码 `#accPass`（账号与线路）；AI 地址/Agent ID/API Key `#aiEndpoint/#aiAgentId/#aiKey`（AI 接入 → 适配器连接）；节点令牌 `#teleToken`（设置 → 遥测）；SMTP 授权码 `#mailPass`（设置 → 邮件推送）。均存钥匙串，生产态不回显明文 | PRD 2.3、6.8、6.9.2、6.10.5、6.10.6 |
+| D5 | 企业名称 | **前期移除**：不展示、不同步、不缓存、不预留字段；侧栏与 `#teleOrg` 系列已从原型删除 | PRD 6.10.6、7.4.9、Q37 |
+| D6 | 转联系人工具 | 新增 Client Tool **`transfer_to_contact`**，入参 `contact`（姓名或分机号）；候选 = 开启「可接 AI 转人工」的同事 + 队列 8005；匹配顺序 分机精确 → 姓名精确 → 姓名唯一前缀/包含；未命中/歧义返回 error，不进入告别流程；首版遥测 `transfer.trigger=human`、`tool_calls.transfer_to_contact` 单列 | PRD 7.3.8、Q44（待平台确认工具名与枚举） |
+| D7 | 人工接管与重连 | 保留「人工接管 + AI 保持连接做实时转写」并可切回；转人工（`transfer_to_human` / `transfer_to_contact`）才 REFER 移出并断 ws；通话中 ws 断线自动重连 1/2/4 s 最多 3 次，仍失败结束并记 `backend_disconnected` | PRD 6.2、6.9.1、7.3.14、Q35 / Q36 |
+| D8 | 语音偏好与兜底 | 音色/语言/欢迎语/打断灵敏度/并发上限（默认 20）为客户端偏好存 `settings.ai`，AI 是否透传待平台确认；兜底号码为本地实现（默认目标全忙或 20 s 无人接听时转接） | PRD 6.9.2、7.3.14、Q38 / Q39 |
+| D9 | 遥测协议 | 对齐 sip-relay：基础地址自动拼 `/heartbeat /events /manifest /updates`；`Authorization: Bearer <节点令牌>`；心跳默认 30 s、事件上报默认 60 s；`instance_id` 本地生成持久化；outbox 至少一次、保留 30 天/5 万条；401/403 不停止退避重试 | PRD 7.4 |
+| D10 | 更新 | 任务制（`accepted` → 下载校验 sha256 → drain → 安装 → 验证 → 失败回滚），终态不可替换，仅 HTTPS，禁重定向 | PRD 7.6、Q6 / Q7 / Q42 |
+
+## 仍待平台/用户确认（不阻塞开工，按默认实现并标注）
+
+| Q | 事项 | 默认做法 |
+| --- | --- | --- |
+| Q36 | AI 侧是否支持 ws 重连后会话上下文续接 | 支持则续接；不支持则重连仅恢复音频通道并在 UI/日志标注 |
+| Q38 | AI 建连是否支持透传音色/语言/欢迎语 | 支持则随建连参数发送，否则本地保存并提示「当前 AI 服务使用 Agent 默认配置」 |
+| Q41 | `call.record` 中是否脱敏来电号码/SIP Call-ID | 首版按参考实现上报完整值，脱敏开关预留 |
+| Q42 | 桌面三平台更新包类型与通道映射 | 先做全量包 + sha256；包类型（Windows ZIP/MSI、macOS DMG、Linux AppImage/deb）在 M6 前定 |
+| Q44 | `transfer_to_contact` 工具名/提示词/`transfer.trigger` 枚举 | 客户端先注册并实现；trigger 报 `human` |
