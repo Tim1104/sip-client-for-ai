@@ -38,6 +38,7 @@ struct CallSnapshot {
     bool ai_active = false;       // AI 接管播报
     bool ai_involved = false;     // 本通是否由 AI 参与过
     bool ws_connected = false;    // AI WebSocket 已连接
+    bool ws_requested = false;    // 本通需要 AI WebSocket（AI 接管或人工接听来电做实时转写）
     std::string transfer_target;
     std::string consult_target;
     sip::CallState consult_state = sip::CallState::Idle;
@@ -113,6 +114,7 @@ public:
     bool recording() const { return recording_; }
     bool ai_active() const { return ai_active_; }
     bool ws_connected() const { return ws_connected_; }
+    bool ws_requested() const { return ws_requested_; }
     bool has_active_call() const { return active_; }
     bool in_transfer() const { return transfer_in_progress_; }
     bool consult_active() const { return consult_state_ != sip::CallState::Idle; }
@@ -169,6 +171,7 @@ private:
     bool ai_active_ = false;
     bool ai_involved_ = false;
     bool ws_connected_ = false;
+    bool ws_requested_ = false;
     bool transfer_in_progress_ = false;
     bool transferred_ = false;
     std::string override_end_reason_;

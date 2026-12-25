@@ -57,6 +57,7 @@ CallSnapshot CallManager::snapshot() const {
     s.ai_active = ai_active_;
     s.ai_involved = ai_involved_;
     s.ws_connected = ws_connected_;
+    s.ws_requested = ws_requested_;
     s.transfer_target = transfer_target_;
     s.consult_target = consult_target_;
     s.consult_state = consult_state_;
@@ -90,6 +91,7 @@ void CallManager::begin_incoming(const sip::CallInfo& call) {
     ai_active_ = false;
     ai_involved_ = false;
     ws_connected_ = false;
+    ws_requested_ = false;
     transfer_in_progress_ = false;
     transferred_ = false;
     connected_at_ms_ = 0;
@@ -120,10 +122,13 @@ void CallManager::begin_incoming(const sip::CallInfo& call) {
     record_.agent_ext = agent_ext_for(call.account_id);
     record_.created_at = started_at_ms_;
     record_.attempt_key = uuid_v4();
-    const CallerIdent ident = parse_caller_ident(call.peer_number);
-    record_.caller_kind = ident.kind == CallerKind::Extension  ? "extension"
-                          : ident.kind == CallerKind::External ? "external"
-                                                               : "unknown";
+    const sip::Account* acc = sip_.account(call.account_id);
+    if (is_internal_call(call.peer_number, acc ? acc->type : "")) {
+        record_.caller_kind = "extension";
+    } else {
+        const CallerIdent ident = parse_caller_ident(call.peer_number);
+        record_.caller_kind = ident.kind == CallerKind::External ? "external" : "unknown";
+    }
     record_.called = call.to_number;
     fill_contact(record_, call.peer_number);
     records_.insert(record_);
@@ -141,6 +146,7 @@ void CallManager::begin_outbound(const sip::CallInfo& call) {
     ai_active_ = false;
     ai_involved_ = false;
     ws_connected_ = false;
+    ws_requested_ = false;
     transfer_in_progress_ = false;
     transferred_ = false;
     connected_at_ms_ = 0;
@@ -172,9 +178,8 @@ void CallManager::begin_outbound(const sip::CallInfo& call) {
     record_.created_at = started_at_ms_;
     record_.attempt_key = uuid_v4();
     record_.called = apply_outbound_prefix(pending_number_, acc ? acc->prefix : "");
-    // 呼出主叫即本机坐席
-    const CallerIdent self = parse_caller_ident(acc ? acc->username : "");
-    record_.caller_kind = self.kind == CallerKind::Extension ? "extension" : "unknown";
+    // 内线判定（PRD Q27）：被叫为纯 3–6 位分机号，或线路类型为内线中继
+    record_.caller_kind = is_internal_call(pending_number_, acc ? acc->type : "") ? "extension" : "external";
     fill_contact(record_, pending_number_);
     records_.insert(record_);
 }
@@ -226,6 +231,8 @@ bool CallManager::answer_incoming(bool ai_mode, std::string* error) {
     if (info_.state != sip::CallState::Incoming) return fail("当前没有来电");
     if (ai_mode && !ai_available_) return fail("AI 未配置或未连接，无法由 AI 接听");
     if (!sip_.answer(call_id_)) return fail("接听失败");
+    // 来电接听（人工或 AI）都建立 ws 用于实时转写（PRD 6.2 / 6.3）
+    ws_requested_ = true;
     if (ai_mode) {
         set_ai_mode(true);
     } else {
@@ -443,6 +450,7 @@ bool CallManager::set_ai_mode(bool ai_on) {
         ai_active_ = true;
         ai_involved_ = true;
         ai_started_at_ms_ = now;
+        ws_requested_ = true;
     } else {
         if (ai_started_at_ms_ > 0) {
             ai_accum_ms_ += std::max<int64_t>(0, now - ai_started_at_ms_);
@@ -583,6 +591,7 @@ void CallManager::handle_ended(const sip::CallInfo& call) {
     if (!active_) return;
     finalize_record(call, now_ms());
     active_ = false;
+    ws_requested_ = false;
     transfer_in_progress_ = false;
     override_end_reason_.clear();
     consult_state_ = sip::CallState::Idle;

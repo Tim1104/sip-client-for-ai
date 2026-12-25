@@ -21,6 +21,30 @@
 
 namespace calldesk::ai {
 
+// 供 UI 订阅的 AI 运行事件（转写、播报文本、状态、工具结果、打断、失败、首帧延迟）
+enum class AiUiEventType {
+    StateChanged,
+    Ready,
+    Transcript,
+    BotText,
+    ToolResult,
+    BargeIn,
+    Failed,
+    Latency,
+};
+
+struct AiUiEvent {
+    AiUiEventType type = AiUiEventType::StateChanged;
+    std::string speaker;   // customer | ai | agent
+    std::string text;
+    bool is_final = false;
+    AiSessionState state = AiSessionState::Idle;
+    std::string tool_name;
+    std::string error;
+    int latency_ms = 0;
+    Json payload;
+};
+
 // manifest 可下发的转接白/黑名单（兼容参考实现；默认 3–6 位、无名单限制）
 struct TransferPolicy {
     int min_len = 3;
@@ -39,6 +63,11 @@ public:
 
     // UI 事件监听（转发 CallManager 事件）
     void set_ui_listener(CallManagerListener* ui) { ui_ = ui; }
+    // AI 运行事件回调（转写/播报/工具/状态）；在任意线程回调，UI 需自行切回主线程
+    using UiEventCallback = std::function<void(const AiUiEvent&)>;
+    void set_ui_event_callback(UiEventCallback cb) { ui_event_cb_ = std::move(cb); }
+    // 人工接管后是否仍保持 AI 连接做实时转写（PRD 6.2，默认 true）
+    void set_keep_ws_for_transcription(bool keep) { keep_ws_for_transcription_ = keep; }
     void set_transfer_policy(const TransferPolicy& p) { policy_ = p; }
     const TransferPolicy& transfer_policy() const { return policy_; }
 
@@ -124,6 +153,11 @@ private:
     Clock& clock_;
     TransportFactory transport_factory_;
     CallManagerListener* ui_ = nullptr;
+    UiEventCallback ui_event_cb_;
+    bool keep_ws_for_transcription_ = true;
+    void emit_ui_event(const AiUiEvent& ev) const {
+        if (ui_event_cb_) ui_event_cb_(ev);
+    }
     TransferPolicy policy_;
 
     std::unique_ptr<IAiTransport> transport_;

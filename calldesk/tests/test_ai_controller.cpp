@@ -494,13 +494,21 @@ TEST(ai_controller_human_takeover_and_manual_transfer) {
         f.start_ai_call("8002");
         CHECK(f.ctrl->session_active());
         CHECK(f.ctrl->take_over_by_human());
-        CHECK(!f.ctrl->ai_session_running());
-        CHECK(!f.cm->ws_connected());
+        // PRD 6.2：人工接管后 AI 保持连接用于实时转写（ws 不断、不重建）
+        CHECK(f.ctrl->ai_session_running());
+        CHECK(f.ctrl->session_active());
+        CHECK(f.cm->ws_connected());
         CHECK(!f.cm->snapshot().ai_active);
         CHECK(f.cm->has_active_call());
-        // 人工接管后不再上行音频
+        CHECK_EQ(f.ctrl->session_state(), calldesk::ai::AiSessionState::Active);
+        CHECK_EQ(f.ctrl->last_error(), std::string(""));
+        // 人工接管期间仍上行客户音频用于转写
         std::vector<uint8_t> pcm(320, 0x33);
-        CHECK(!f.ctrl->push_customer_audio(pcm));
+        CHECK(f.ctrl->push_customer_audio(pcm));
+        // 再切回 AI 接管：不重建连接
+        CHECK(f.ctrl->start_ai_on_current_call());
+        CHECK(f.cm->ai_active());
+        CHECK(f.ctrl->ai_session_running());
         // 人工挂断 → 正常结束
         CHECK(f.cm->hangup());
         f.advance(60);

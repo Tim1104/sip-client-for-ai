@@ -211,8 +211,7 @@ bool AiController::start_ai_on_current_call(std::string* error) {
         if (error) *error = "通话尚未接通";
         return false;
     }
-    if (session_) return true;
-    calls_.set_ai_mode(true);  // 触发 on_call_changed → 自动建连
+    calls_.set_ai_mode(true);  // 触发 on_call_changed → 需要时自动建连
     if (!session_) {
         // 事件未触发（例如监听未接上）时兜底
         if (!ensure_session(snap, error)) return false;
@@ -222,11 +221,32 @@ bool AiController::start_ai_on_current_call(std::string* error) {
 
 bool AiController::take_over_by_human() {
     if (!calls_.has_active_call()) return false;
-    close_session(1000);
+    if (!keep_ws_for_transcription_) {
+        close_session(1000);
+        pending_action_ = PendingAction::None;
+        calls_.set_ws_connected(false);
+        calls_.set_ai_mode(false);
+        toast("已切换为人工接管", false);
+        return true;
+    }
+    // PRD 6.2：人工接管时 AI 会话保持连接，继续实时转写；不重建连接
     pending_action_ = PendingAction::None;
-    calls_.set_ws_connected(false);
     calls_.set_ai_mode(false);
-    toast("已切换为人工接管", false);
+    if (!session_) {
+        const CallSnapshot snap = calls_.snapshot();
+        if (snap.active && snap.state == sip::CallState::Connected) {
+            std::string err;
+            if (ensure_session(snap, &err)) {
+                calls_.set_ws_connected(true);
+            } else {
+                toast("AI 连接失败，已保持人工通话", true);
+                return false;
+            }
+        }
+    } else {
+        calls_.set_ws_connected(true);
+    }
+    toast("已由人工接管当前通话，AI 保持连接用于实时转写", false);
     return true;
 }
 
@@ -286,11 +306,19 @@ void AiController::on_ai_state_changed(AiSessionState state) {
     } else if (state == AiSessionState::Closed || state == AiSessionState::Idle) {
         calls_.set_ws_connected(false);
     }
+    AiUiEvent ev;
+    ev.type = AiUiEventType::StateChanged;
+    ev.state = state;
+    emit_ui_event(ev);
 }
 
 void AiController::on_ai_ready() {
     CbScope scope(*this);
     calls_.set_ws_connected(true);
+    AiUiEvent ev;
+    ev.type = AiUiEventType::Ready;
+    ev.state = AiSessionState::Active;
+    emit_ui_event(ev);
 }
 
 void AiController::on_ai_audio(const std::vector<uint8_t>& pcm, int /*sample_rate*/,
@@ -299,15 +327,34 @@ void AiController::on_ai_audio(const std::vector<uint8_t>& pcm, int /*sample_rat
     ++audio_frames_down_;
     audio_samples_down_ += static_cast<int>(pcm.size() / 2);
     (void)pcm;
+    if (session_ && audio_frames_down_ == 1 && session_->first_audio_ms() >= 0) {
+        AiUiEvent ev;
+        ev.type = AiUiEventType::Latency;
+        ev.latency_ms = session_->first_audio_ms();
+        emit_ui_event(ev);
+    }
 }
 
-void AiController::on_ai_transcript(const std::string& /*speaker*/, const std::string& /*text*/,
-                                    bool /*is_final*/) {
+void AiController::on_ai_transcript(const std::string& speaker, const std::string& text,
+                                    bool is_final) {
     CbScope scope(*this);
     ++transcript_events_;
+    AiUiEvent ev;
+    ev.type = AiUiEventType::Transcript;
+    ev.speaker = speaker;
+    ev.text = text;
+    ev.is_final = is_final;
+    emit_ui_event(ev);
 }
 
-void AiController::on_ai_bot_text(const std::string& /*text*/) {}
+void AiController::on_ai_bot_text(const std::string& text) {
+    AiUiEvent ev;
+    ev.type = AiUiEventType::BotText;
+    ev.speaker = "ai";
+    ev.text = text;
+    ev.is_final = true;
+    emit_ui_event(ev);
+}
 
 void AiController::finish_tool(const ToolCall& call, const Json& result) {
     last_tool_result_ = result;
@@ -315,6 +362,11 @@ void AiController::finish_tool(const ToolCall& call, const Json& result) {
     if (session_ && !call.tool_call_id.empty()) {
         session_->complete_tool_call(call, result);
     }
+    AiUiEvent ev;
+    ev.type = AiUiEventType::ToolResult;
+    ev.tool_name = call.function_name;
+    ev.payload = result;
+    emit_ui_event(ev);
 }
 
 void AiController::start_farewell(const ToolCall& call, FarewellAction action,
@@ -473,6 +525,12 @@ void AiController::on_ai_failed(const std::string& reason) {
     CbScope scope(*this);
     if (shutting_down_) return;
     last_error_ = reason;
+    {
+        AiUiEvent ev;
+        ev.type = AiUiEventType::Failed;
+        ev.error = reason;
+        emit_ui_event(ev);
+    }
     calls_.set_ws_connected(false);
     if (reason == "backend_disconnected") {
         toast("AI 连接中断，通话已结束", true);
@@ -504,7 +562,11 @@ void AiController::on_ai_failed(const std::string& reason) {
     if (calls_.has_active_call()) calls_.hangup_with_end_reason("error");
 }
 
-void AiController::on_ai_barge_in() {}
+void AiController::on_ai_barge_in() {
+    AiUiEvent ev;
+    ev.type = AiUiEventType::BargeIn;
+    emit_ui_event(ev);
+}
 
 void AiController::on_ai_log(const std::string& message) { (void)message; }
 
@@ -512,7 +574,9 @@ void AiController::on_ai_log(const std::string& message) { (void)message; }
 
 void AiController::on_call_changed(const CallSnapshot& snapshot) {
     if (ui_) ui_->on_call_changed(snapshot);
-    if (snapshot.active && snapshot.state == sip::CallState::Connected && snapshot.ai_active &&
+    const bool need_session =
+        snapshot.ai_active || (keep_ws_for_transcription_ && snapshot.ws_requested);
+    if (snapshot.active && snapshot.state == sip::CallState::Connected && need_session &&
         !session_ && snapshot.call_id != session_call_id_ && snapshot.call_id != failed_call_id_) {
         std::string err;
         if (!ensure_session(snapshot, &err)) {
@@ -520,11 +584,6 @@ void AiController::on_call_changed(const CallSnapshot& snapshot) {
             last_error_ = err;
             toast("AI 接管失败：" + err, true);
         }
-    }
-    // AI 被人工关闭（ai_active=false）时关闭会话（转接/告别期间除外）
-    if (session_ && snapshot.active && !snapshot.ai_active && pending_action_ == PendingAction::None) {
-        close_session(1000);
-        calls_.set_ws_connected(false);
     }
 }
 

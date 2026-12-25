@@ -1,58 +1,98 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Qt 6 Widgets 主窗口壳（M0）：侧栏 216px + 顶栏 62px + 内容区；8 个视图空壳可切换；
-// 控件 objectName 沿用原型 DOM id（PRD 附录 B）；浅色主题 tokens 来自 app/theme.h。
-// 注意：本文件需要 Qt 6 才能编译（本机未安装 Qt 时由 CMake 自动跳过）。
+// Qt 6 Widgets 主窗口：侧栏 216px + 顶栏 62px + 内容区（8 视图）+ 浮层（来电弹屏 / 转接弹窗 / 详情抽屉 / Toast）
 #pragma once
 
-#include <QLabel>
 #include <QMainWindow>
-#include <QStackedWidget>
+#include <QTimer>
 #include <QWidget>
 
-class QListWidget;
+#include "app/app_controller.h"
+#include "ui/views_qt.h"
+
+class QLabel;
 class QPushButton;
-class QFrame;
+class QStackedWidget;
 
-namespace calldesk {
-
-class SettingsStore;
+namespace calldesk::ui {
 
 class Toast : public QWidget {
-    Q_OBJECT
 public:
     explicit Toast(QWidget* parent = nullptr);
     void show_message(const QString& text, int duration_ms = 2600);
 
 private:
     QLabel* label_ = nullptr;
+    QTimer hide_timer_;
 };
 
-class MainWindow : public QMainWindow {
-    Q_OBJECT
+class MainWindow : public QMainWindow, public AppController::Listener, public UiHost {
 public:
-    explicit MainWindow(SettingsStore* settings, QWidget* parent = nullptr);
+    explicit MainWindow(AppController* ctrl, QWidget* parent = nullptr);
+    ~MainWindow() override;
+
     void switch_view(const QString& view_id);
     void show_toast(const QString& text);
+    QString current_view() const { return current_view_; }
 
-private slots:
-    void on_nav_changed(int row);
-    void on_about_clicked();
+    // AppController::Listener
+    void on_toast(const std::string& text, bool is_error) override;
+    void on_changed() override;
+    void on_incoming(const CallSnapshot& snapshot) override;
+
+    // UiHost
+    void toast(const QString& text, bool error = false) override;
+    void navigate(const QString& view) override;
+    void dial_number(const QString& number, const QString& account_id = QString()) override;
+    void open_record_drawer(const QString& record_id) override;
+    void show_transfer_layer() override;
+    void show_about() override;
+    void open_path(const QString& path) override;
+    void refresh_all() override;
+
+protected:
+    void resizeEvent(QResizeEvent* e) override;
+    void closeEvent(QCloseEvent* e) override;
 
 private:
     QWidget* build_sidebar();
     QWidget* build_topbar();
-    QStackedWidget* build_views();
-    void apply_theme();
+    QWidget* build_views();
+    void layout_overlays();
+    void refresh_shell();
+    void refresh_current_view();
+    void on_tick();
+    void set_backdrop_visible(bool on);
+    void on_drawer_changed();
 
-    SettingsStore* settings_ = nullptr;
-    QListWidget* nav_ = nullptr;
-    QStackedWidget* stack_ = nullptr;
+    AppController* ctrl_ = nullptr;
+    QList<QPushButton*> nav_buttons_;
+    QList<QPair<QString, QPushButton*>> nav_map_;
+    QPushButton* nav_call_ = nullptr;
+    QPushButton* nav_ai_ = nullptr;
     QLabel* page_title_ = nullptr;
     QLabel* page_sub_ = nullptr;
+    QPushButton* line_pill_ = nullptr;
+    QPushButton* ai_pill_ = nullptr;
     QLabel* ai_top_label_ = nullptr;
     QLabel* me_state_ = nullptr;
+    QStackedWidget* stack_ = nullptr;
+    DialerView* dialer_ = nullptr;
+    CallView* call_view_ = nullptr;
+    HistoryView* history_ = nullptr;
+    RecordingsView* recordings_ = nullptr;
+    ContactsView* contacts_ = nullptr;
+    AccountsView* accounts_ = nullptr;
+    AiView* ai_view_ = nullptr;
+    SettingsView* settings_view_ = nullptr;
+    IncomingPopup* incoming_ = nullptr;
+    TransferLayer* transfer_ = nullptr;
+    RecordDrawer* drawer_ = nullptr;
     Toast* toast_ = nullptr;
+    QWidget* backdrop_ = nullptr;
+    QTimer timer_;
     QString current_view_;
+    int refresh_divider_ = 0;
+    bool dirty_ = false;
 };
 
-}  // namespace calldesk
+}  // namespace calldesk::ui

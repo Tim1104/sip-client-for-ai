@@ -1,279 +1,638 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Qt 6 主窗口：侧栏 216px + 顶栏 62px + 内容区（8 视图）+ 浮层（来电弹屏 / 转接弹窗 / 详情抽屉 / Toast）
 #include "ui/main_window_qt.h"
 
+#include <algorithm>
+
 #include <QApplication>
-#include <QCheckBox>
+#include <QCloseEvent>
 #include <QDesktopServices>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
-#include <QScrollArea>
-#include <QTimer>
+#include <QResizeEvent>
+#include <QStackedWidget>
 #include <QUrl>
 #include <QVBoxLayout>
 
 #include "app/about_info.h"
-#include "app/i18n.h"
 #include "app/theme.h"
-#include "storage/settings.h"
+#include "ui/ui_helpers_qt.h"
+#include "ui/ui_kit_qt.h"
 
-namespace calldesk {
+namespace calldesk::ui {
+
+// ---------------- Toast ----------------
 
 Toast::Toast(QWidget* parent) : QWidget(parent) {
-    setObjectName("toast");
-    setAttribute(Qt::WA_TransparentForMouseEvents);
-    auto* layout = new QHBoxLayout(this);
-    layout->setContentsMargins(16, 10, 16, 10);
+    setObjectName("toastBox");
+    setAttribute(Qt::WA_StyledBackground, true);
+    setAttribute(Qt::WA_TransparentForMouseEvents, true);
+    auto* lay = new QHBoxLayout(this);
+    lay->setContentsMargins(18, 10, 18, 10);
+    lay->setSpacing(0);
     label_ = new QLabel(this);
-    label_->setObjectName("toastText");
-    label_->setStyleSheet("color: #FFFFFF; font-size: 13px;");
-    layout->addWidget(label_);
-    setStyleSheet("QWidget#toast { background: #0E1A2B; border-radius: 10px; }");
+    label_->setStyleSheet("color:#FFFFFF; font-size:12.5px; background:transparent;");
+    lay->addWidget(label_);
     hide();
+    hide_timer_.setSingleShot(true);
+    connect(&hide_timer_, &QTimer::timeout, this, [this]() { hide(); });
 }
 
 void Toast::show_message(const QString& text, int duration_ms) {
     label_->setText(text);
     adjustSize();
-    if (parentWidget()) {
-        move((parentWidget()->width() - width()) / 2, parentWidget()->height() - height() - 32);
-    }
-    show();
+    setFixedWidth(qMin(820, qMax(220, label_->sizeHint().width() + 44)));
+    adjustSize();
     raise();
-    QTimer::singleShot(duration_ms, this, [this]() { hide(); });
+    show();
+    hide_timer_.start(duration_ms);
 }
 
-MainWindow::MainWindow(SettingsStore* settings, QWidget* parent)
-    : QMainWindow(parent), settings_(settings) {
-    setWindowTitle(QString::fromStdString(i18n::tr("app.name")));
-    setMinimumSize(theme::kWindowMinWidth, theme::kWindowMinHeight);
+// ---------------- MainWindow ----------------
+
+namespace {
+struct ViewMeta {
+    const char* id;
+    const char* title;
+    const char* sub;
+};
+const ViewMeta kViews[] = {
+    {"dialer", "拨号工作台", "选择线路，发起人工外呼；接通后可由人工或 AI 接管"},
+    {"call", "通话中", "查看通话状态、控制媒体、转接与 AI 实时转写"},
+    {"history", "通话记录", "查询、筛选与导出历史通话，查看录音与转写详情"},
+    {"recordings", "录音与转写", "集中管理录音文件、转写全文与 AI 摘要"},
+    {"contacts", "联系人", "管理客户与同事；同事可设为 AI 转人工候选"},
+    {"accounts", "账号与线路", "配置多条 SIP 线路、注册状态与自动应答策略"},
+    {"ai", "AI 接入", "配置 AI 实时会话连接、自动接待与转人工策略"},
+    {"settings", "设置", "音频、录音、通知、邮件推送、遥测与诊断、软件更新"},
+};
+const ViewMeta* meta_for(const QString& id) {
+    for (const auto& m : kViews)
+        if (id == QLatin1String(m.id)) return &m;
+    return &kViews[0];
+}
+}  // namespace
+
+MainWindow::MainWindow(AppController* ctrl, QWidget* parent) : QMainWindow(parent), ctrl_(ctrl) {
+    setWindowTitle(QStringLiteral("CallDesk AI · AI 呼叫中心工作台"));
     resize(theme::kWindowBaseWidth, theme::kWindowBaseHeight);
+    setMinimumSize(theme::kWindowMinWidth, theme::kWindowMinHeight);
 
-    auto* central = new QWidget(this);
-    auto* root = new QHBoxLayout(central);
-    root->setContentsMargins(0, 0, 0, 0);
-    root->setSpacing(0);
+    auto* root = new QWidget(this);
+    root->setObjectName("appRoot");
+    root->setAttribute(Qt::WA_StyledBackground, true);
+    auto* hl = new QHBoxLayout(root);
+    hl->setContentsMargins(0, 0, 0, 0);
+    hl->setSpacing(0);
+    hl->addWidget(build_sidebar());
 
-    root->addWidget(build_sidebar());
+    auto* right = new QWidget(root);
+    auto* vl = new QVBoxLayout(right);
+    vl->setContentsMargins(0, 0, 0, 0);
+    vl->setSpacing(0);
+    vl->addWidget(build_topbar());
+    vl->addWidget(build_views(), 1);
+    hl->addWidget(right, 1);
+    setCentralWidget(root);
 
-    auto* right = new QWidget(central);
-    auto* right_layout = new QVBoxLayout(right);
-    right_layout->setContentsMargins(0, 0, 0, 0);
-    right_layout->setSpacing(0);
-    right_layout->addWidget(build_topbar());
-    stack_ = build_views();
-    right_layout->addWidget(stack_, 1);
-    root->addWidget(right, 1);
+    // 遮罩（点击关闭抽屉/转接弹窗）
+    auto* bd = new QPushButton(root);
+    bd->setObjectName("backdrop");
+    bd->setAttribute(Qt::WA_StyledBackground, true);
+    bd->setFlat(true);
+    bd->setFocusPolicy(Qt::NoFocus);
+    bd->hide();
+    connect(bd, &QPushButton::clicked, this, [this]() {
+        if (drawer_ && drawer_->is_open()) drawer_->close_drawer();
+        if (transfer_ && transfer_->isVisible()) transfer_->hide();
+        if (backdrop_) backdrop_->hide();
+    });
+    backdrop_ = bd;
 
-    setCentralWidget(central);
-    toast_ = new Toast(central);
-    apply_theme();
+    incoming_ = new IncomingPopup(ctrl_, this, root);
+    incoming_->hide();
+    transfer_ = new TransferLayer(ctrl_, this, root);
+    transfer_->hide();
+    drawer_ = new RecordDrawer(ctrl_, this, root);
+    drawer_->hide();
+    toast_ = new Toast(root);
+    toast_->hide();
+
+    connect(&timer_, &QTimer::timeout, this, &MainWindow::on_tick);
+    timer_.start(100);
+
     switch_view("dialer");
+    refresh_shell();
+    layout_overlays();
+    if (ctrl_) ctrl_->set_listener(this);
+}
+
+MainWindow::~MainWindow() {
+    timer_.stop();
+    if (ctrl_) ctrl_->set_listener(nullptr);
 }
 
 QWidget* MainWindow::build_sidebar() {
     auto* side = new QFrame(this);
     side->setObjectName("sidebar");
+    side->setAttribute(Qt::WA_StyledBackground, true);
     side->setFixedWidth(theme::kSidebarWidth);
-    auto* layout = new QVBoxLayout(side);
-    layout->setContentsMargins(14, 18, 14, 14);
-    layout->setSpacing(8);
+    auto* v = new QVBoxLayout(side);
+    v->setContentsMargins(14, 16, 14, 14);
+    v->setSpacing(4);
 
-    auto* brand = new QLabel("CallDesk", side);
-    brand->setStyleSheet("color: #FFFFFF; font-size: 18px; font-weight: 700;");
-    layout->addWidget(brand);
-    auto* sub = new QLabel(QString::fromStdString(i18n::tr("app.subtitle")), side);
-    sub->setStyleSheet("color: #8B99AD; font-size: 11px;");
-    layout->addWidget(sub);
+    // 品牌
+    auto* brand = new QWidget(side);
+    auto* bh = new QHBoxLayout(brand);
+    bh->setContentsMargins(6, 0, 0, 0);
+    bh->setSpacing(10);
+    auto* mark = new QLabel(QStringLiteral("C"), brand);
+    mark->setAlignment(Qt::AlignCenter);
+    mark->setFixedSize(34, 34);
+    mark->setStyleSheet("background:#2563EB; color:#FFFFFF; border-radius:10px; font-size:17px; font-weight:700;");
+    bh->addWidget(mark);
+    auto* btxt = new QVBoxLayout();
+    btxt->setContentsMargins(0, 0, 0, 0);
+    btxt->setSpacing(1);
+    auto* bname = new QLabel(QStringLiteral("CallDesk"), brand);
+    bname->setStyleSheet("color:#FFFFFF; font-size:16px; font-weight:700; background:transparent;");
+    auto* bsub = new QLabel(QStringLiteral("AI 呼叫中心工作台"), brand);
+    bsub->setStyleSheet("color:#8FA2BA; font-size:10.5px; background:transparent;");
+    btxt->addWidget(bname);
+    btxt->addWidget(bsub);
+    bh->addLayout(btxt);
+    bh->addStretch(1);
+    v->addWidget(brand);
+    v->addSpacing(10);
 
-    auto add_section = [&](const char* key) {
-        auto* label = new QLabel(QString::fromStdString(i18n::tr(key)), side);
-        label->setStyleSheet("color: #8B99AD; font-size: 10.5px; margin-top: 10px;");
-        layout->addWidget(label);
+    auto add_group = [&](const QString& text) {
+        auto* l = new QLabel(text, side);
+        l->setStyleSheet("color:#5F7692; font-size:10.5px; font-weight:600; padding:8px 10px 4px 10px; background:transparent;");
+        v->addWidget(l);
     };
-    add_section("nav.section.workbench");
+    auto add_nav = [&](const QString& id, const QString& text) {
+        auto* b = btn(text, "nav", side);
+        b->setFixedHeight(36);
+        b->setProperty("viewId", id);
+        b->setProperty("active", false);
+        b->setCursor(Qt::PointingHandCursor);
+        connect(b, &QPushButton::clicked, this, [this, id]() { switch_view(id); });
+        v->addWidget(b);
+        nav_buttons_.append(b);
+        nav_map_.append({id, b});
+        return b;
+    };
 
-    nav_ = new QListWidget(side);
-    nav_->setObjectName("navList");
-    nav_->setFrameShape(QFrame::NoFrame);
-    nav_->setStyleSheet(
-        "QListWidget { background: transparent; color: #C7D2E3; border: none; outline: none; }"
-        "QListWidget::item { padding: 8px 10px; border-radius: 10px; }"
-        "QListWidget::item:selected { background: #1D4FD7; color: #FFFFFF; }");
-    const struct {
-        const char* view;
-        const char* key;
-    } kWorkbench[] = {{"dialer", "nav.dialer"},
-                      {"call", "nav.call"},
-                      {"history", "nav.history"},
-                      {"recordings", "nav.recordings"},
-                      {"contacts", "nav.contacts"}};
-    for (const auto& item : kWorkbench) {
-        auto* row = new QListWidgetItem(QString::fromStdString(i18n::tr(item.key)), nav_);
-        row->setData(Qt::UserRole, QString(item.view));
-    }
-    layout->addWidget(nav_);
-    add_section("nav.section.manage");
-    auto* manage = new QListWidget(side);
-    manage->setObjectName("navManageList");
-    manage->setFrameShape(QFrame::NoFrame);
-    manage->setStyleSheet(nav_->styleSheet());
-    const struct {
-        const char* view;
-        const char* key;
-    } kManage[] = {
-        {"accounts", "nav.accounts"}, {"ai", "nav.ai"}, {"settings", "nav.settings"}};
-    for (const auto& item : kManage) {
-        auto* row = new QListWidgetItem(QString::fromStdString(i18n::tr(item.key)), manage);
-        row->setData(Qt::UserRole, QString(item.view));
-    }
-    manage->setFixedHeight(3 * 38 + 8);
-    layout->addWidget(manage);
-    layout->addStretch(1);
+    add_group(QStringLiteral("工作台"));
+    add_nav("dialer", QStringLiteral("拨号工作台"));
+    nav_call_ = add_nav("call", QStringLiteral("通话中"));
+    add_nav("history", QStringLiteral("通话记录"));
+    add_nav("recordings", QStringLiteral("录音与转写"));
+    add_nav("contacts", QStringLiteral("联系人"));
+    add_group(QStringLiteral("管理"));
+    add_nav("accounts", QStringLiteral("账号与线路"));
+    nav_ai_ = add_nav("ai", QStringLiteral("AI 接入"));
+    add_nav("settings", QStringLiteral("设置"));
+    v->addStretch(1);
 
-    auto* me = new QLabel("林晓雨 · 坐席 8001", side);
-    me->setStyleSheet("color: #C7D2E3; font-size: 12px;");
-    layout->addWidget(me);
-    me_state_ = new QLabel(QString::fromStdString(i18n::tr("state.idle")), side);
-    me_state_->setObjectName("meState");
-    me_state_->setStyleSheet("color: #12A150; font-size: 11px;");
-    layout->addWidget(me_state_);
+    // 底部坐席信息
+    auto* me = new QWidget(side);
+    auto* mh = new QHBoxLayout(me);
+    mh->setContentsMargins(6, 0, 4, 0);
+    mh->setSpacing(8);
+    auto* av = new Avatar(QStringLiteral("林"), 30, me);
+    av->set_colors(QColor("#2B3D57"), QColor("#DDE7F4"));
+    mh->addWidget(av);
+    auto* mtxt = new QVBoxLayout();
+    mtxt->setContentsMargins(0, 0, 0, 0);
+    mtxt->setSpacing(0);
+    auto* mname = new QLabel(QStringLiteral("林晓雨"), me);
+    mname->setStyleSheet("color:#E6EEF9; font-size:12.5px; font-weight:600; background:transparent;");
+    auto* mrole = new QLabel(QStringLiteral("坐席 · 8001"), me);
+    mrole->setStyleSheet("color:#8FA2BA; font-size:10.5px; background:transparent;");
+    mtxt->addWidget(mname);
+    mtxt->addWidget(mrole);
+    mh->addLayout(mtxt);
+    mh->addStretch(1);
+    me_state_ = new QLabel(QStringLiteral("● 空闲"), me);
+    me_state_->setStyleSheet("color:#5EE39A; font-size:11px; font-weight:500; background:transparent;");
+    mh->addWidget(me_state_);
+    v->addWidget(me);
+    v->addSpacing(6);
 
-    auto* about_btn = new QPushButton(QString::fromUtf8("关于 CallDesk AI"), side);
-    about_btn->setObjectName("btnAbout");
-    about_btn->setFlat(true);
-    about_btn->setStyleSheet("color: #8B99AD; text-align: left; border: none;");
-    layout->addWidget(about_btn);
-    connect(about_btn, &QPushButton::clicked, this, [this]() { on_about_clicked(); });
-
-    connect(nav_, &QListWidget::currentRowChanged, this, [this](int row) {
-        if (row < 0) return;
-        auto* item = nav_->item(row);
-        if (item) switch_view(item->data(Qt::UserRole).toString());
-    });
-    connect(manage, &QListWidget::currentRowChanged, this, [this, manage](int row) {
-        if (row < 0) return;
-        auto* item = manage->item(row);
-        if (item) switch_view(item->data(Qt::UserRole).toString());
-    });
+    auto add_link = [&](const QString& text, const QString& view) {
+        auto* b = new QPushButton(text, side);
+        b->setProperty("sideLink", true);
+        b->setCursor(Qt::PointingHandCursor);
+        b->setStyleSheet("QPushButton { background:transparent; border:none; color:#8FA2BA; text-align:left; padding:4px 6px; font-size:11.5px; } QPushButton:hover { color:#DDE7F4; }");
+        connect(b, &QPushButton::clicked, this, [this, view]() { switch_view(view); });
+        v->addWidget(b);
+    };
+    add_link(QStringLiteral("偏好设置"), QStringLiteral("settings"));
+    add_link(QStringLiteral("线路管理"), QStringLiteral("accounts"));
     return side;
 }
 
 QWidget* MainWindow::build_topbar() {
-    auto* top = new QFrame(this);
-    top->setObjectName("topbar");
-    top->setFixedHeight(theme::kTopbarHeight);
-    auto* layout = new QHBoxLayout(top);
-    layout->setContentsMargins(24, 8, 24, 8);
-    auto* titles = new QVBoxLayout();
-    titles->setSpacing(0);
-    page_title_ = new QLabel(top);
-    page_title_->setObjectName("pageTitle");
-    page_title_->setStyleSheet("font-size: 16.5px; font-weight: 600; color: #16233A;");
-    page_sub_ = new QLabel(top);
-    page_sub_->setObjectName("pageSub");
-    page_sub_->setStyleSheet("font-size: 11.5px; color: #8B99AD;");
-    titles->addWidget(page_title_);
-    titles->addWidget(page_sub_);
-    layout->addLayout(titles);
-    layout->addStretch(1);
-    auto* pill = new QFrame(top);
-    pill->setObjectName("aiTopPill");
-    pill->setStyleSheet("QFrame#aiTopPill { background: #FFFFFF; border: 1px solid #E5EAF2;"
-                        " border-radius: 12px; padding: 4px 10px; }");
-    auto* pill_layout = new QHBoxLayout(pill);
-    pill_layout->setContentsMargins(8, 4, 8, 4);
-    ai_top_label_ = new QLabel(QString::fromStdString(i18n::tr("ai.idle")), pill);
-    ai_top_label_->setObjectName("aiTopLabel");
-    pill_layout->addWidget(ai_top_label_);
-    layout->addWidget(pill);
-    return top;
+    auto* bar = new QFrame(this);
+    bar->setObjectName("topbar");
+    bar->setAttribute(Qt::WA_StyledBackground, true);
+    bar->setFixedHeight(theme::kTopbarHeight);
+    auto* h = new QHBoxLayout(bar);
+    h->setContentsMargins(24, 0, 24, 0);
+    h->setSpacing(10);
+
+    auto* tv = new QVBoxLayout();
+    tv->setContentsMargins(0, 0, 0, 0);
+    tv->setSpacing(1);
+    page_title_ = new QLabel(QStringLiteral("拨号工作台"), bar);
+    page_title_->setStyleSheet("color:#16233A; font-size:18px; font-weight:700; background:transparent;");
+    page_sub_ = new QLabel(QString(), bar);
+    page_sub_->setStyleSheet("color:#7B8BA3; font-size:11.5px; background:transparent;");
+    tv->addWidget(page_title_);
+    tv->addWidget(page_sub_);
+    h->addLayout(tv);
+    h->addStretch(1);
+
+    line_pill_ = new QPushButton(bar);
+    line_pill_->setObjectName("pillBtn");
+    line_pill_->setCursor(Qt::PointingHandCursor);
+    line_pill_->setFocusPolicy(Qt::NoFocus);
+    line_pill_->setToolTip(QStringLiteral("当前默认外呼线路，点击管理线路"));
+    connect(line_pill_, &QPushButton::clicked, this, [this]() { switch_view("accounts"); });
+    h->addWidget(line_pill_);
+
+    ai_pill_ = new QPushButton(bar);
+    ai_pill_->setObjectName("pillBtn");
+    ai_pill_->setProperty("ai", true);
+    ai_pill_->setCursor(Qt::PointingHandCursor);
+    ai_pill_->setFocusPolicy(Qt::NoFocus);
+    ai_pill_->setToolTip(QStringLiteral("AI 服务按需连接：来电应答时建立，挂断或转接后自动断开"));
+    connect(ai_pill_, &QPushButton::clicked, this, [this]() { switch_view("ai"); });
+    h->addWidget(ai_pill_);
+    return bar;
 }
 
-QStackedWidget* MainWindow::build_views() {
-    auto* stack = new QStackedWidget(this);
-    stack->setObjectName("viewStack");
-    const char* kViews[] = {"dialer", "call", "history", "recordings",
-                            "contacts", "accounts", "ai", "settings"};
-    for (const char* id : kViews) {
-        const auto& meta = i18n::view_meta(id);
-        auto* view = new QWidget(stack);
-        view->setObjectName(QString("view-") + id);
-        view->setStyleSheet("QWidget#view-" + QString(id) + " { background: #F3F6FB; }");
-        auto* layout = new QVBoxLayout(view);
-        layout->setContentsMargins(24, 18, 24, 30);
-        layout->setSpacing(16);
-        auto* card = new QFrame(view);
-        card->setObjectName("placeholderCard");
-        card->setStyleSheet("QFrame#placeholderCard { background: #FFFFFF; border: 1px solid #E5EAF2;"
-                            " border-radius: 14px; }");
-        auto* card_layout = new QVBoxLayout(card);
-        card_layout->setContentsMargins(18, 16, 18, 16);
-        auto* title = new QLabel(QString::fromUtf8(meta.title), card);
-        title->setStyleSheet("font-size: 13.5px; font-weight: 600; color: #16233A;");
-        auto* desc = new QLabel(QString::fromUtf8(meta.sub), card);
-        desc->setWordWrap(true);
-        desc->setStyleSheet("font-size: 12.5px; color: #5A6B83;");
-        card_layout->addWidget(title);
-        card_layout->addWidget(desc);
-        if (QString(id) == "settings") {
-            auto* toggle = new QCheckBox(QString::fromUtf8("关闭主窗口时最小化到托盘"), card);
-            toggle->setObjectName("setMinimizeToTray");
-            toggle->setChecked(settings_ ? settings_->get_bool("general.minimize_to_tray", true)
-                                         : true);
-            connect(toggle, &QCheckBox::toggled, this, [this](bool checked) {
-                if (!settings_) return;
-                settings_->set("general.minimize_to_tray", Json(checked));
-                show_toast(QString::fromStdString(i18n::tr("toast.settings_saved")));
-            });
-            card_layout->addWidget(toggle);
-        }
-        layout->addWidget(card);
-        layout->addStretch(1);
-        stack->addWidget(view);
-    }
-    return stack;
-}
-
-void MainWindow::apply_theme() {
-    setStyleSheet(
-        "QMainWindow { background: #F3F6FB; }"
-        "QFrame#sidebar { background: #0E1A2B; }"
-        "QFrame#topbar { background: #FFFFFF; border-bottom: 1px solid #E5EAF2; }"
-        "QPushButton { background: #2563EB; color: #FFFFFF; border: none; border-radius: 10px;"
-        " padding: 7px 14px; font-size: 12.5px; }"
-        "QPushButton:hover { background: #1D4FD7; }"
-        "QPushButton:disabled { opacity: 0.5; }");
+QWidget* MainWindow::build_views() {
+    stack_ = new QStackedWidget(this);
+    dialer_ = new DialerView(ctrl_, this, stack_);
+    call_view_ = new CallView(ctrl_, this, stack_);
+    history_ = new HistoryView(ctrl_, this, stack_);
+    recordings_ = new RecordingsView(ctrl_, this, stack_);
+    contacts_ = new ContactsView(ctrl_, this, stack_);
+    accounts_ = new AccountsView(ctrl_, this, stack_);
+    ai_view_ = new AiView(ctrl_, this, stack_);
+    settings_view_ = new SettingsView(ctrl_, this, stack_);
+    stack_->addWidget(dialer_);
+    stack_->addWidget(call_view_);
+    stack_->addWidget(history_);
+    stack_->addWidget(recordings_);
+    stack_->addWidget(contacts_);
+    stack_->addWidget(accounts_);
+    stack_->addWidget(ai_view_);
+    stack_->addWidget(settings_view_);
+    return stack_;
 }
 
 void MainWindow::switch_view(const QString& view_id) {
+    if (!stack_ || !meta_for(view_id)) return;
+    const bool exists = std::any_of(std::begin(kViews), std::end(kViews),
+                                    [&](const ViewMeta& m) { return view_id == QLatin1String(m.id); });
+    if (!exists) return;
+    QWidget* target = nullptr;
+    if (view_id == "dialer") target = dialer_;
+    else if (view_id == "call") target = call_view_;
+    else if (view_id == "history") target = history_;
+    else if (view_id == "recordings") target = recordings_;
+    else if (view_id == "contacts") target = contacts_;
+    else if (view_id == "accounts") target = accounts_;
+    else if (view_id == "ai") target = ai_view_;
+    else if (view_id == "settings") target = settings_view_;
+    if (!target) return;
+
+    if (view_id != current_view_) {
+        if (drawer_ && drawer_->is_open()) drawer_->close_drawer();
+        if (transfer_ && transfer_->isVisible()) transfer_->hide();
+        if (backdrop_) backdrop_->hide();
+    }
     current_view_ = view_id;
-    const auto& meta = i18n::view_meta(view_id.toStdString());
-    page_title_->setText(QString::fromUtf8(meta.title));
-    page_sub_->setText(QString::fromUtf8(meta.sub));
-    auto* view = stack_->findChild<QWidget*>(QString("view-") + view_id);
-    if (view) stack_->setCurrentWidget(view);
+    stack_->setCurrentWidget(target);
+    for (auto& pr : nav_map_) {
+        QPushButton* b = pr.second;
+        const bool active = pr.first == view_id;
+        if (b->property("active").toBool() != active) set_prop(b, "active", active);
+    }
+    const ViewMeta* m = meta_for(view_id);
+    page_title_->setText(qs(m->title));
+    page_sub_->setText(qs(m->sub));
+    if (incoming_ && incoming_->isVisible()) incoming_->raise();
+    if (toast_ && toast_->isVisible()) toast_->raise();
+    refresh_current_view();
 }
 
-void MainWindow::show_toast(const QString& text) {
-    if (toast_) toast_->show_message(text);
+void MainWindow::refresh_current_view() {
+    if (!stack_) return;
+    QWidget* w = stack_->currentWidget();
+    if (w == dialer_) dialer_->refresh();
+    else if (w == call_view_) call_view_->refresh();
+    else if (w == history_) history_->refresh();
+    else if (w == recordings_) recordings_->refresh();
+    else if (w == contacts_) contacts_->refresh();
+    else if (w == accounts_) accounts_->refresh();
+    else if (w == ai_view_) ai_view_->refresh();
+    else if (w == settings_view_) settings_view_->refresh();
 }
 
-void MainWindow::on_nav_changed(int row) {
-    if (row >= 0 && nav_ && nav_->item(row)) {
-        switch_view(nav_->item(row)->data(Qt::UserRole).toString());
+void MainWindow::refresh_shell() {
+    if (!ctrl_) return;
+    const CallSnapshot snap = ctrl_->calls().snapshot();
+
+    // 线路 pill
+    std::string acc_id = ctrl_->accounts().default_outbound_id();
+    sip::Account acc;
+    bool has_acc = false;
+    if (!acc_id.empty() && ctrl_->accounts().get(acc_id, acc)) has_acc = true;
+    if (!has_acc) {
+        for (const auto& a : ctrl_->accounts().list_all()) {
+            if (a.enabled) {
+                acc = a;
+                has_acc = true;
+                break;
+            }
+        }
+    }
+    if (has_acc) {
+        const sip::RegRuntime rt = ctrl_->sip().registration(acc.id);
+        QString state = QStringLiteral("未注册");
+        if (rt.state == sip::RegState::Registered) state = QStringLiteral("已注册");
+        else if (rt.state == sip::RegState::Registering) state = QStringLiteral("注册中");
+        else if (rt.state == sip::RegState::Failed || rt.state == sip::RegState::Expired) state = QStringLiteral("注册失败");
+        else if (rt.state == sip::RegState::Disabled) state = QStringLiteral("未启用");
+        line_pill_->setText(QStringLiteral("● 线路 · %1").arg(qs(acc.name.empty() ? acc.username : acc.name)));
+        line_pill_->setToolTip(QStringLiteral("默认外呼线路：%1（%2）").arg(qs(acc.name), state));
+    } else {
+        line_pill_->setText(QStringLiteral("● 线路 · 未配置"));
+        line_pill_->setToolTip(QStringLiteral("尚未配置任何线路"));
+    }
+
+    // AI pill
+    QString ai_text;
+    bool ai_on = false;
+    bool ai_configured = ctrl_->ai().config_valid(nullptr);
+    if (ctrl_->ai_test_running()) {
+        ai_text = QStringLiteral("● AI 测试中…");
+        ai_on = true;
+    } else if (snap.active && snap.ai_active) {
+        ai_text = QStringLiteral("● AI 接管中 · 通话中");
+        ai_on = true;
+    } else if (snap.active && snap.ws_connected) {
+        ai_text = QStringLiteral("● AI 转写中 · 人工接管");
+        ai_on = true;
+    } else if (snap.active) {
+        ai_text = QStringLiteral("● AI 未连接 · 人工通话中");
+    } else if (!ai_configured) {
+        ai_text = QStringLiteral("● AI 未配置 · 按需连接");
+    } else {
+        ai_text = QStringLiteral("● AI 空闲 · 按需连接");
+    }
+    if (ai_pill_->text() != ai_text) ai_pill_->setText(ai_text);
+    if (ai_pill_->property("ai").toBool() != ai_on) set_prop(ai_pill_, "ai", ai_on);
+
+    // 坐席状态
+    if (snap.active) {
+        me_state_->setText(QStringLiteral("● 通话中"));
+        me_state_->setStyleSheet("color:#FFC46B; font-size:11px; font-weight:500; background:transparent;");
+    } else {
+        me_state_->setText(QStringLiteral("● 空闲"));
+        me_state_->setStyleSheet("color:#5EE39A; font-size:11px; font-weight:500; background:transparent;");
+    }
+
+    // 侧栏导航徽标
+    if (nav_call_) {
+        const QString t = snap.active ? QStringLiteral("通话中  ●") : QStringLiteral("通话中");
+        if (nav_call_->text() != t) nav_call_->setText(t);
+        const bool live = snap.active;
+        if (nav_call_->property("live").toBool() != live) set_prop(nav_call_, "live", live);
+    }
+    if (nav_ai_) {
+        QString suffix = QStringLiteral("按需");
+        bool live = false;
+        if (ctrl_->ai_test_running()) {
+            suffix = QStringLiteral("测试中");
+            live = true;
+        } else if (snap.active && snap.ai_active) {
+            suffix = QStringLiteral("通话中");
+            live = true;
+        } else if (snap.active && snap.ws_connected) {
+            suffix = QStringLiteral("转写中");
+            live = true;
+        } else if (!ai_configured) {
+            suffix = QStringLiteral("未配置");
+        }
+        const QString t = QStringLiteral("AI 接入  · %1").arg(suffix);
+        if (nav_ai_->text() != t) nav_ai_->setText(t);
+        if (nav_ai_->property("live").toBool() != live) set_prop(nav_ai_, "live", live);
     }
 }
 
-void MainWindow::on_about_clicked() {
+void MainWindow::layout_overlays() {
+    QWidget* root = centralWidget();
+    if (!root) return;
+    const QSize s = root->size();
+    if (backdrop_) backdrop_->setGeometry(0, 0, s.width(), s.height());
+    if (transfer_) {
+        transfer_->setGeometry(0, 0, s.width(), s.height());
+        if (transfer_->layout()) transfer_->layout()->activate();
+    }
+    if (drawer_) {
+        const int w = qMin(480, s.width() - 120);
+        drawer_->setGeometry(s.width() - w, 0, w, s.height());
+    }
+    if (incoming_) {
+        if (incoming_->isVisible()) {
+            incoming_->adjustSize();
+            const int w = 430;
+            const int h = incoming_->sizeHint().height();
+            incoming_->setGeometry(s.width() - w - 26, theme::kTopbarHeight + 18, w, qMax(196, h));
+        }
+    }
+    if (toast_) {
+        toast_->adjustSize();
+        const int x = (s.width() - toast_->width()) / 2;
+        const int y = qMax(0, s.height() - toast_->height() - 26);
+        toast_->move(x, y);
+    }
+}
+
+void MainWindow::set_backdrop_visible(bool on) {
+    if (!backdrop_) return;
+    if (on) {
+        backdrop_->setGeometry(0, 0, centralWidget()->width(), centralWidget()->height());
+        backdrop_->show();
+        backdrop_->raise();
+        if (transfer_ && transfer_->isVisible()) transfer_->raise();
+        if (drawer_ && drawer_->isVisible()) drawer_->raise();
+    } else {
+        backdrop_->hide();
+    }
+}
+
+void MainWindow::on_drawer_changed() {
+    const bool open = drawer_ && drawer_->is_open();
+    set_backdrop_visible(open || (transfer_ && transfer_->isVisible()));
+    if (drawer_) drawer_->raise();
+    if (toast_ && toast_->isVisible()) toast_->raise();
+}
+
+void MainWindow::on_tick() {
+    if (!ctrl_) return;
+    ctrl_->tick();
+
+    if (dirty_) {
+        dirty_ = false;
+        refresh_shell();
+        refresh_current_view();
+        if (drawer_ && drawer_->is_open()) drawer_->refresh();
+        if (incoming_) incoming_->refresh();
+        layout_overlays();
+    } else if (++refresh_divider_ >= 5) {
+        refresh_divider_ = 0;
+        refresh_shell();
+        refresh_current_view();
+    }
+
+    if (incoming_) {
+        incoming_->refresh();
+        if (incoming_->isVisible()) layout_overlays();
+    }
+    if (transfer_ && transfer_->isVisible()) transfer_->refresh();
+    if (backdrop_ && backdrop_->isVisible() && !(drawer_ && drawer_->is_open()) &&
+        !(transfer_ && transfer_->isVisible())) {
+        backdrop_->hide();
+    }
+    if (toast_ && toast_->isVisible()) {
+        const int x = (centralWidget()->width() - toast_->width()) / 2;
+        const int y = centralWidget()->height() - toast_->height() - 26;
+        toast_->move(x, qMax(0, y));
+    }
+}
+
+void MainWindow::resizeEvent(QResizeEvent* e) {
+    QMainWindow::resizeEvent(e);
+    layout_overlays();
+}
+
+void MainWindow::closeEvent(QCloseEvent* e) {
+    if (ctrl_) ctrl_->shutdown();
+    e->accept();
+    QMainWindow::closeEvent(e);
+}
+
+// ---------------- Listener ----------------
+
+void MainWindow::on_toast(const std::string& text, bool is_error) { toast(qs(text), is_error); }
+
+void MainWindow::on_changed() { dirty_ = true; }
+
+void MainWindow::on_incoming(const CallSnapshot& snapshot) {
+    (void)snapshot;
+    if (!incoming_) return;
+    if (!ctrl_->settings().get_bool("notify.incoming_popup", true)) return;
+    incoming_->refresh();
+    layout_overlays();
+    if (incoming_->isVisible()) {
+        incoming_->raise();
+        if (toast_ && toast_->isVisible()) toast_->raise();
+    }
+}
+
+// ---------------- UiHost ----------------
+
+void MainWindow::toast(const QString& text, bool error) {
+    if (!toast_) return;
+    toast_->setProperty("error", error);
+    repolish(toast_);
+    toast_->show_message(text, error ? 3400 : 2600);
+    layout_overlays();
+    toast_->raise();
+}
+
+void MainWindow::navigate(const QString& view) {
+    if (view == "call" && !ctrl_->calls().has_active_call()) {
+        // 通话页无活动通话时仍可进入，显示空状态
+    }
+    switch_view(view);
+}
+
+void MainWindow::dial_number(const QString& number, const QString& account_id) {
+    if (!ctrl_) return;
+    std::string acc = ss(account_id);
+    if (acc.empty()) acc = ctrl_->accounts().default_outbound_id();
+    if (acc.empty()) {
+        for (const auto& a : ctrl_->accounts().list_all()) {
+            if (a.enabled) {
+                acc = a.id;
+                break;
+            }
+        }
+    }
+    if (acc.empty()) {
+        toast(QStringLiteral("没有可用的外呼线路，请先在「账号与线路」启用线路"), true);
+        return;
+    }
+    std::string err;
+    if (ctrl_->dial(acc, ss(number), &err)) {
+        switch_view("call");
+    }
+}
+
+void MainWindow::open_record_drawer(const QString& record_id) {
+    if (!drawer_) return;
+    drawer_->open_record(record_id);
+    if (drawer_->is_open()) {
+        layout_overlays();
+        drawer_->raise();
+        set_backdrop_visible(true);
+        drawer_->raise();
+    }
+}
+
+void MainWindow::show_transfer_layer() {
+    if (!ctrl_->calls().has_active_call()) {
+        toast(QStringLiteral("当前没有进行中的通话"), true);
+        return;
+    }
+    if (!transfer_) return;
+    set_backdrop_visible(true);
+    transfer_->open();
+    transfer_->raise();
+}
+
+void MainWindow::show_about() {
     QMessageBox box(this);
-    box.setWindowTitle(QString::fromStdString(i18n::tr("about.title")));
-    box.setText(QString::fromStdString(about_notice_text()));
+    box.setWindowTitle(QStringLiteral("关于 CallDesk AI"));
+    box.setTextFormat(Qt::PlainText);
+    box.setText(qs(about_notice_text()));
     box.setIcon(QMessageBox::Information);
     box.exec();
 }
 
-}  // namespace calldesk
+void MainWindow::open_path(const QString& path) {
+    if (path.isEmpty()) return;
+    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
+        toast(QStringLiteral("无法打开路径：%1").arg(path), true);
+}
+
+void MainWindow::refresh_all() {
+    if (!ctrl_) return;
+    dirty_ = true;
+    refresh_shell();
+    refresh_current_view();
+    if (drawer_ && drawer_->is_open()) drawer_->refresh();
+    if (incoming_) incoming_->refresh();
+}
+
+}  // namespace calldesk::ui

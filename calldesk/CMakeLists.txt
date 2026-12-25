@@ -7,6 +7,7 @@ project(calldesk VERSION 0.1.0 LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_AUTOMOC ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 option(CALLDESK_WITH_QT "构建 Qt 6 客户端目标" ON)
@@ -54,10 +55,17 @@ if(CALLDESK_WITH_QT)
     file(GLOB_RECURSE CALLDESK_QT_SOURCES CONFIGURE_DEPENDS
       "src/app/main_qt.cpp" "src/ui/*_qt.cpp")
     add_executable(calldesk WIN32 MACOSX_BUNDLE ${CALLDESK_QT_SOURCES})
-    set_target_properties(calldesk PROPERTIES
-      MACOSX_BUNDLE_BUNDLE_NAME "CallDesk AI"
-      MACOSX_BUNDLE_GUI_IDENTIFIER "cn.calldesk.app"
-      MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/Info.plist.in")
+    target_include_directories(calldesk PRIVATE src)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/Info.plist.in")
+      set_target_properties(calldesk PROPERTIES
+        MACOSX_BUNDLE_BUNDLE_NAME "CallDesk AI"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "cn.calldesk.app"
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/packaging/macos/Info.plist.in")
+    else()
+      set_target_properties(calldesk PROPERTIES
+        MACOSX_BUNDLE_BUNDLE_NAME "CallDesk AI"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "cn.calldesk.app")
+    endif()
     target_link_libraries(calldesk PRIVATE calldesk_core
       Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Qt6::WebSockets Qt6::Sql Qt6::Multimedia)
   else()

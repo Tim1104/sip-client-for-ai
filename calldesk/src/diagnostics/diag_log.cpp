@@ -146,29 +146,41 @@ std::set<std::string> DiagConfig::default_modules() {
 
 DiagConfig DiagConfig::load(SettingsStore& settings) {
     DiagConfig c;
-    c.sip_on = settings.get_bool("diag.sip_on", false);
-    c.debug_on = settings.get_bool("diag.debug_on", false);
+    // PRD 7.8.3 键名（sip_capture / debug_log / max_file_mb / auto_keep_incident）优先；
+    // 兼容早期以 sip_on / debug_on / size_mb / incident_keep 写入的旧配置。
+    const Json legacy_sip = settings.get("diag.sip_on");
+    c.sip_on = legacy_sip.is_null() ? settings.get_bool("diag.sip_capture", false) : legacy_sip.as_bool();
+    const Json legacy_dbg = settings.get("diag.debug_on");
+    c.debug_on = legacy_dbg.is_null() ? settings.get_bool("diag.debug_log", false) : legacy_dbg.as_bool();
     c.level = settings.get_string("diag.level", "debug");
     LogLevel lv;
     if (!parse_level(c.level, &lv)) c.level = "debug";
     c.nic = settings.get_string("diag.nic", "auto");
-    c.size_mb = static_cast<int>(settings.get_int("diag.size_mb", 50));
+    const Json legacy_size = settings.get("diag.size_mb");
+    c.size_mb = static_cast<int>(legacy_size.is_null() ? settings.get_int("diag.max_file_mb", 50)
+                                                       : legacy_size.as_int(50));
     if (c.size_mb < 1) c.size_mb = 1;
     c.dir = settings.get_string("diag.dir", "logs");
     c.keep_days = static_cast<int>(settings.get_int("diag.keep_days", 7));
     if (c.keep_days < 1) c.keep_days = 1;
     c.redact = settings.get_bool("diag.redact", true);
-    c.incident_keep = settings.get_bool("diag.incident_keep", true);
-    const std::string mods = settings.get_string("diag.modules", "");
-    if (!mods.empty()) {
-        Json arr;
-        if (Json::parse(mods, arr) && arr.is_array()) {
-            std::set<std::string> set;
-            for (const Json& item : arr.items()) {
-                if (item.is_string() && is_valid_module(item.as_string())) set.insert(item.as_string());
-            }
-            c.modules = set;
+    const Json legacy_inc = settings.get("diag.incident_keep");
+    c.incident_keep = legacy_inc.is_null() ? settings.get_bool("diag.auto_keep_incident", true)
+                                           : legacy_inc.as_bool();
+    const Json mods = settings.get("diag.modules");
+    auto apply_modules = [&c](const Json& arr) {
+        if (!arr.is_array()) return;
+        std::set<std::string> set;
+        for (const Json& item : arr.items()) {
+            if (item.is_string() && is_valid_module(item.as_string())) set.insert(item.as_string());
         }
+        c.modules = set;
+    };
+    if (mods.is_array()) {
+        apply_modules(mods);
+    } else if (mods.is_string() && !mods.as_string().empty()) {
+        Json parsed;
+        if (Json::parse(mods.as_string(), parsed)) apply_modules(parsed);
     }
     return c;
 }
