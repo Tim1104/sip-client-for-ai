@@ -25,6 +25,10 @@ public:
     bool ready() const;
 
     void set_listener(SipEventListener* listener) override;
+    void set_audio_listener(SipAudioListener* listener) override;
+    bool push_remote_audio(const std::string& call_id, const int16_t* pcm, size_t samples) override;
+    void flush_remote_audio(const std::string& call_id) override;
+    void set_uplink_suppressed(const std::string& call_id, bool suppressed) override;
     bool upsert_account(const Account& acc, const std::string& password) override;
     bool remove_account(const std::string& account_id) override;
     void set_account_enabled(const std::string& account_id, bool enabled) override;

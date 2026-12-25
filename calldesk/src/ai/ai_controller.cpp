@@ -174,6 +174,7 @@ bool AiController::ensure_session(const CallSnapshot& snap, std::string* error) 
     session_->set_listener(this);
     transport_->set_listener(session_.get());
     session_call_id_ = snap.call_id;
+    downlink_allowed_ = true;
     pending_action_ = PendingAction::None;
     pending_target_.clear();
     fallback_attempted_ = false;
@@ -190,6 +191,8 @@ bool AiController::ensure_session(const CallSnapshot& snap, std::string* error) 
 
 void AiController::close_session(int code) {
     if (session_) {
+        if (flush_cb_) flush_cb_();
+        downlink_allowed_ = false;
         session_->set_listener(nullptr);
         session_->close(code);
     }
@@ -214,6 +217,7 @@ bool AiController::start_ai_on_current_call(std::string* error) {
         return false;
     }
     calls_.set_ai_mode(true);  // 触发 on_call_changed → 需要时自动建连
+    downlink_allowed_ = true;  // 切回 AI 接管：允许重新下发 AI 音频
     if (!session_) {
         // 事件未触发（例如监听未接上）时兜底
         if (!ensure_session(snap, error)) return false;
@@ -223,6 +227,9 @@ bool AiController::start_ai_on_current_call(std::string* error) {
 
 bool AiController::take_over_by_human() {
     if (!calls_.has_active_call()) return false;
+    // 人工接管：立即停止向客户播放 AI 音频并清空待播队列（会话保留仅用于实时转写）
+    downlink_allowed_ = false;
+    if (flush_cb_) flush_cb_();
     if (!keep_ws_for_transcription_) {
         close_session(1000);
         pending_action_ = PendingAction::None;
@@ -305,8 +312,11 @@ void AiController::on_ai_state_changed(AiSessionState state) {
     CbScope scope(*this);
     if (state == AiSessionState::Active) {
         calls_.set_ws_connected(true);
+        downlink_allowed_ = true;
     } else if (state == AiSessionState::Closed || state == AiSessionState::Idle) {
         calls_.set_ws_connected(false);
+        downlink_allowed_ = false;
+        if (flush_cb_) flush_cb_();
     }
     AiUiEvent ev;
     ev.type = AiUiEventType::StateChanged;
@@ -317,23 +327,27 @@ void AiController::on_ai_state_changed(AiSessionState state) {
 void AiController::on_ai_ready() {
     CbScope scope(*this);
     calls_.set_ws_connected(true);
+    downlink_allowed_ = true;
     AiUiEvent ev;
     ev.type = AiUiEventType::Ready;
     ev.state = AiSessionState::Active;
     emit_ui_event(ev);
 }
 
-void AiController::on_ai_audio(const std::vector<uint8_t>& pcm, int /*sample_rate*/,
-                               int /*channels*/) {
+void AiController::on_ai_audio(const std::vector<uint8_t>& pcm, int sample_rate, int channels) {
     CbScope scope(*this);
     ++audio_frames_down_;
     audio_samples_down_ += static_cast<int>(pcm.size() / 2);
-    (void)pcm;
     if (session_ && audio_frames_down_ == 1 && session_->first_audio_ms() >= 0) {
         AiUiEvent ev;
         ev.type = AiUiEventType::Latency;
         ev.latency_ms = session_->first_audio_ms();
         emit_ui_event(ev);
+    }
+    // 仅 AI 接管且未被打断门控时把下行 TTS 交给媒体层注入远端；
+    // 人工接管（会话保留做实时转写）时丢弃下行音频，客户不应听到 AI。
+    if (downlink_cb_ && downlink_allowed_ && calls_.ai_active()) {
+        downlink_cb_(pcm, sample_rate, channels);
     }
 }
 
@@ -565,9 +579,16 @@ void AiController::on_ai_failed(const std::string& reason) {
 }
 
 void AiController::on_ai_barge_in() {
+    // PRD 7.3.10：打断后停止下发 AI 音频、清空发送队列；新一轮响应开始后恢复
+    downlink_allowed_ = false;
+    if (flush_cb_) flush_cb_();
     AiUiEvent ev;
     ev.type = AiUiEventType::BargeIn;
     emit_ui_event(ev);
+}
+
+void AiController::on_ai_response_started() {
+    downlink_allowed_ = true;
 }
 
 void AiController::on_ai_log(const std::string& message) { (void)message; }

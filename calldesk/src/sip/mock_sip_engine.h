@@ -3,6 +3,7 @@
 // 不发送任何真实报文；所有状态变化由 tick(now_ms) 驱动，时间基准由调用方提供。
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
@@ -82,6 +83,12 @@ public:
     std::vector<CallInfo> calls() const override;
     int active_call_count() const override;
 
+    // 媒体音频契约（Mock：不产生真实媒体，仅记录注入/抑制状态供联调与单测）
+    void set_audio_listener(SipAudioListener* listener) override { audio_listener_ = listener; }
+    bool push_remote_audio(const std::string& call_id, const int16_t* pcm, size_t samples) override;
+    void flush_remote_audio(const std::string& call_id) override;
+    void set_uplink_suppressed(const std::string& call_id, bool suppressed) override;
+
     // ---- 测试 / 演示控制 ----
     MockSipConfig& config() { return config_; }
     void set_srv_records(const std::string& query_name, std::vector<SrvRecord> records);
@@ -93,6 +100,13 @@ public:
     bool simulate_call_failure(const std::string& call_id, int sip_code);
     // 模拟对端挂断当前通话
     bool simulate_remote_hangup(const std::string& call_id);
+    // 模拟 SIP 媒体 tap 送帧（16 kHz 单声道）：直接按主线程语义回调已注册的音频监听者
+    bool simulate_capture_audio(const std::string& call_id, const int16_t* pcm, size_t samples);
+    bool simulate_remote_audio(const std::string& call_id, const int16_t* pcm, size_t samples);
+    const std::vector<int16_t>& injected_audio() const { return injected_audio_; }
+    int injected_audio_calls() const { return injected_audio_calls_; }
+    int flush_remote_audio_count() const { return flush_remote_count_; }
+    bool uplink_suppressed() const { return uplink_suppressed_; }
     const std::vector<RegisterLogEntry>& register_log() const { return register_log_; }
     RouteInfo route_for_test(const std::string& account_id) const;
     const RouteInfo& last_dial_route() const { return last_dial_route_; }
@@ -142,6 +156,11 @@ private:
 
     MockSipConfig config_;
     SipEventListener* listener_ = nullptr;
+    SipAudioListener* audio_listener_ = nullptr;
+    std::vector<int16_t> injected_audio_;
+    int injected_audio_calls_ = 0;
+    int flush_remote_count_ = 0;
+    bool uplink_suppressed_ = false;
     int64_t now_ms_ = 0;
     std::map<std::string, MockAccount> accounts_;
     std::map<std::string, PendingRegResponse> pending_reg_;

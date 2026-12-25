@@ -536,3 +536,55 @@ TEST(ai_controller_human_takeover_and_manual_transfer) {
         CHECK(!err.empty());
     }
 }
+
+TEST(ai_controller_downlink_audio_gating_and_barge_flush) {
+    CtrlFixture f;
+    f.start_ai_call("8002");
+    CHECK(f.ctrl->session_active());
+    MockAiTransport* t = f.transport();
+    CHECK(t != nullptr);
+    if (!t) return;
+
+    std::vector<int> got_sizes;
+    int flushes = 0;
+    f.ctrl->set_downlink_audio_callback(
+        [&](const std::vector<uint8_t>& pcm, int, int) { got_sizes.push_back(static_cast<int>(pcm.size())); });
+    f.ctrl->set_audio_flush_callback([&]() { ++flushes; });
+
+    // AI 接管中：下行 TTS 透传给媒体层注入远端
+    t->server_send_audio(std::vector<uint8_t>(320, 1), 8000);
+    CHECK_EQ(got_sizes.size(), 1u);
+    if (!got_sizes.empty()) CHECK_EQ(got_sizes[0], 320);
+
+    // 服务端 VAD 打断（user-started-speaking）：停止下发 + 清队列；新一轮响应开始后恢复
+    t->server_send_type("user-started-speaking");
+    CHECK(!f.ctrl->downlink_allowed());
+    CHECK_EQ(flushes, 1);
+    t->server_send_audio(std::vector<uint8_t>(320, 2), 8000);
+    CHECK_EQ(got_sizes.size(), 1u);
+    t->server_send_type("bot-llm-started");
+    CHECK(f.ctrl->downlink_allowed());
+    t->server_send_audio(std::vector<uint8_t>(640, 3), 8000);
+    CHECK_EQ(got_sizes.size(), 2u);
+    if (got_sizes.size() >= 2) CHECK_EQ(got_sizes[1], 640);
+
+    // 人工接管：AI 保持连接仅做转写，但下行音频不再下发给客户
+    CHECK(f.ctrl->take_over_by_human());
+    CHECK_EQ(flushes, 2);
+    t->server_send_audio(std::vector<uint8_t>(320, 4), 8000);
+    CHECK_EQ(got_sizes.size(), 2u);
+
+    // 切回 AI 接管后恢复下发；本地「打断播报」同样清队列并门控
+    CHECK(f.ctrl->start_ai_on_current_call());
+    CHECK(f.cm->ai_active());
+    t->server_send_audio(std::vector<uint8_t>(320, 5), 8000);
+    CHECK_EQ(got_sizes.size(), 3u);
+    f.ctrl->cancel_response();
+    CHECK(!f.ctrl->downlink_allowed());
+    CHECK_EQ(flushes, 3);
+    t->server_send_audio(std::vector<uint8_t>(320, 6), 8000);
+    CHECK_EQ(got_sizes.size(), 3u);
+
+    CHECK(f.cm->hangup());
+    f.advance(60);
+}

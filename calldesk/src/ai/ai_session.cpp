@@ -263,6 +263,7 @@ void AiSession::handle_rtvi(const RtviMessage& msg) {
         bot_generating_ = true;
         bot_speaking_ = true;
         clear_no_response();
+        if (listener_) listener_->on_ai_response_started();
     } else if (type == "bot-llm-text") {
         clear_no_response();
         const std::string text = msg.data.at("text").str();
@@ -286,6 +287,7 @@ void AiSession::handle_rtvi(const RtviMessage& msg) {
     } else if (type == "bot-started-speaking") {
         bot_speaking_ = true;
         clear_no_response();
+        if (listener_) listener_->on_ai_response_started();
     } else if (type == "bot-stopped-speaking") {
         bot_speaking_ = false;
         if (farewell_ && farewell_audio_seen_ && !farewell_fired_) {

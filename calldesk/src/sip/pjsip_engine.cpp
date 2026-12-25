@@ -12,6 +12,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdarg>
+#include <cstdint>
 #include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
@@ -140,6 +141,115 @@ struct Event {
     TransferOutcome outcome = TransferOutcome::None;
 };
 
+// ---- 媒体音频端口（pjmedia 会议桥 16 kHz 单声道 PCM16，PRD 7.2.3 / 7.3.10）----
+constexpr unsigned kConfClockRate = 16000;
+constexpr size_t kTapMaxPendingSamples = static_cast<size_t>(kConfClockRate) * 2;  // 2 s
+
+pj::MediaFormatAudio make_audio_port_format() {
+    pj::MediaFormatAudio fmt;
+    fmt.type = PJMEDIA_TYPE_AUDIO;
+    fmt.clockRate = kConfClockRate;
+    fmt.channelCount = 1;
+    fmt.bitsPerSample = 16;
+    fmt.frameTimeUsec = 20000;
+    return fmt;
+}
+
+// 收集型端口：接收会议桥混音后的 20 ms PCM（本地麦或远端客户），由主线程 tick 取走
+class TapSinkPort : public pj::AudioMediaPort {
+public:
+    void onFrameReceived(pj::MediaFrame& frame) override {
+        if (frame.size < 2) return;
+        const size_t n = frame.size / 2;
+        std::lock_guard<std::mutex> lk(mtx_);
+        if (frame.type == PJMEDIA_FRAME_TYPE_AUDIO && frame.buf.size() >= frame.size) {
+            const int16_t* p = reinterpret_cast<const int16_t*>(frame.buf.data());
+            pending_.insert(pending_.end(), p, p + n);
+        } else {
+            // 静音/空帧：补零推进时间轴，保持录音左右声道对齐与 AI 连续流
+            pending_.insert(pending_.end(), n, 0);
+        }
+        if (pending_.size() > kTapMaxPendingSamples) {
+            pending_.erase(pending_.begin(),
+                           pending_.begin() + (pending_.size() - kTapMaxPendingSamples));
+        }
+    }
+    void take(std::vector<int16_t>& out) {
+        std::lock_guard<std::mutex> lk(mtx_);
+        out.insert(out.end(), pending_.begin(), pending_.end());
+        pending_.clear();
+    }
+    void clear() {
+        std::lock_guard<std::mutex> lk(mtx_);
+        pending_.clear();
+    }
+
+private:
+    std::mutex mtx_;
+    std::vector<int16_t> pending_;
+};
+
+// 注入型端口：按会议桥 20 ms 节奏从队列取 AI TTS 发往通话；队列空输出空帧（静音）
+class InjectSourcePort : public pj::AudioMediaPort {
+public:
+    void push(const int16_t* pcm, size_t n) {
+        if (!pcm || n == 0) return;
+        std::lock_guard<std::mutex> lk(mtx_);
+        queue_.insert(queue_.end(), pcm, pcm + n);
+        if (queue_.size() > kMaxQueueSamples) {
+            queue_.erase(queue_.begin(), queue_.begin() + (queue_.size() - kMaxQueueSamples));
+        }
+    }
+    void flush() {
+        std::lock_guard<std::mutex> lk(mtx_);
+        queue_.clear();
+        primed_ = false;
+    }
+    void onFrameRequested(pj::MediaFrame& frame) override {
+        const size_t cap_samples = frame.size / 2;
+        if (cap_samples == 0) {
+            frame.type = PJMEDIA_FRAME_TYPE_NONE;
+            frame.buf.clear();
+            return;
+        }
+        std::lock_guard<std::mutex> lk(mtx_);
+        if (!primed_) {
+            if (queue_.size() < cap_samples) {
+                // 未起播且不足一帧：先输出空帧，攒够一帧再起播（降低起播顿挫）
+                frame.type = PJMEDIA_FRAME_TYPE_NONE;
+                frame.buf.clear();
+                return;
+            }
+            primed_ = true;
+        }
+        std::vector<int16_t> out(cap_samples, 0);
+        const size_t take = std::min(cap_samples, queue_.size());
+        for (size_t i = 0; i < take; ++i) out[i] = queue_[i];
+        queue_.erase(queue_.begin(), queue_.begin() + static_cast<std::ptrdiff_t>(take));
+        if (queue_.empty()) primed_ = false;
+        frame.type = PJMEDIA_FRAME_TYPE_AUDIO;
+        frame.buf.resize(cap_samples * sizeof(int16_t));
+        std::memcpy(frame.buf.data(), out.data(), cap_samples * sizeof(int16_t));
+    }
+
+private:
+    static constexpr size_t kMaxQueueSamples = static_cast<size_t>(kConfClockRate) * 4;  // 4 s 上限
+    std::mutex mtx_;
+    std::deque<int16_t> queue_;
+    bool primed_ = false;
+};
+
+// 单通话的媒体端口集合（由 PjsipCall 持有；handle_media_state 在 pjsua 线程创建/接线）
+struct CallAudio {
+    TapSinkPort* cap_port = nullptr;       // 本地麦 tap → 录音左声道
+    TapSinkPort* rem_port = nullptr;       // 远端客户 tap → 录音右声道 / AI 上行
+    InjectSourcePort* inj_port = nullptr;  // AI TTS → 通话媒体
+    pj::AudioMedia aud_med;                // 通话媒体
+    pj::AudioMedia cap_dev;                // 采集设备（麦克风）
+    pj::AudioMedia play_dev;               // 播放设备（扬声器）
+    bool wired = false;
+};
+
 }  // namespace
 
 struct PjsipEngine::Impl {
@@ -147,6 +257,7 @@ struct PjsipEngine::Impl {
     bool ready = false;
     bool audio_enabled = true;
     SipEventListener* listener = nullptr;
+    SipAudioListener* audio_listener = nullptr;
     int64_t now_ms = 0;
     int call_counter = 0;
 
@@ -181,6 +292,12 @@ struct PjsipEngine::Impl {
     void handle_call_state(PjsipCall* call, pj::OnCallStateParam& prm);
     void handle_media_state(PjsipCall* call);
     void handle_transfer_status(PjsipCall* call, const pj::OnCallTransferStatusParam& prm);
+
+    // 媒体音频：接线 / 释放 / 上行门控 / 主线程取帧
+    void wire_call_audio(PjsipCall* call);
+    void release_call_audio(PjsipCall* call);
+    void update_uplink(PjsipCall* call);
+    void drain_audio();
 
     std::shared_ptr<AccountEntry> find_account(const std::string& id);
     CallEntry* find_call(const std::string& id);
@@ -217,8 +334,14 @@ struct PjsipCall : public pj::Call {
     std::string primary_id;
     std::mutex mtx;
     std::string transfer_target;
+    std::atomic<CallAudio*> audio{nullptr};  // 媒体端口（handle_media_state 在 pjsua 线程创建）
+    std::atomic<bool> muted{false};      // 用户静音：仅断开上行 RTP，录音 tap 仍保留本地麦
+    std::atomic<bool> suppressed{false}; // AI 接管期间抑制本地上行
 
     PjsipCall(pj::Account& acc, int call_id = PJSUA_INVALID_ID) : pj::Call(acc, call_id) {}
+    ~PjsipCall() override {
+        if (impl && audio.load()) impl->release_call_audio(this);
+    }
 
     void onCallState(pj::OnCallStateParam& prm) override {
         if (impl) impl->handle_call_state(this, prm);
@@ -326,12 +449,14 @@ void PjsipEngine::Impl::shutdown() {
         std::lock_guard<std::mutex> lk(retired_mtx);
         for (auto& kv : calls) {
             if (kv.second.call) {
+                release_call_audio(kv.second.call);
                 retired_calls.push_back(kv.second.call);
                 kv.second.call = nullptr;
             }
         }
         for (auto& kv : consults) {
             if (kv.second.call) {
+                release_call_audio(kv.second.call);
                 retired_calls.push_back(kv.second.call);
                 kv.second.call = nullptr;
             }
@@ -599,15 +724,128 @@ void PjsipEngine::Impl::handle_call_state(PjsipCall* call, pj::OnCallStateParam&
     }
 }
 
-void PjsipEngine::Impl::handle_media_state(PjsipCall* call) {
-    if (!audio_enabled) return;
+void PjsipEngine::Impl::handle_media_state(PjsipCall* call) { wire_call_audio(call); }
+
+void PjsipEngine::Impl::wire_call_audio(PjsipCall* call) {
+    if (!audio_enabled || !call) return;
+    if (call->consult) {
+        // 咨询转腿（PRD 6.4）：仅接通本地麦 ↔ 通话与通话 ↔ 扬声器；不参与录音 tap 与 AI 注入
+        try {
+            pj::AudioMedia aud_med = call->getAudioMedia(-1);
+            pj::AudDevManager& mgr = ep->audDevManager();
+            pj::AudioMedia& cap = mgr.getCaptureDevMedia();
+            pj::AudioMedia& play = mgr.getPlaybackDevMedia();
+            try { cap.stopTransmit(aud_med); } catch (pj::Error&) {}
+            try { aud_med.stopTransmit(play); } catch (pj::Error&) {}
+            cap.startTransmit(aud_med);
+            aud_med.startTransmit(play);
+            sip_log("consult audio wired call=%s", call->internal_id.c_str());
+        } catch (pj::Error& e) {
+            sip_log("consult media wiring failed: %s", e.info().c_str());
+        }
+        return;
+    }
     try {
         pj::AudioMedia aud_med = call->getAudioMedia(-1);
         pj::AudDevManager& mgr = ep->audDevManager();
-        mgr.getCaptureDevMedia().startTransmit(aud_med);  // 麦克风 → 通话
-        aud_med.startTransmit(mgr.getPlaybackDevMedia());  // 通话 → 扬声器
+        pj::AudioMedia& cap = mgr.getCaptureDevMedia();
+        pj::AudioMedia& play = mgr.getPlaybackDevMedia();
+        if (!call->audio.load()) {
+            auto* ca = new CallAudio();
+            ca->aud_med = aud_med;
+            ca->cap_dev = cap;
+            ca->play_dev = play;
+            pj::MediaFormatAudio fmt = make_audio_port_format();
+            ca->cap_port = new TapSinkPort();
+            ca->cap_port->createPort("cd-cap", fmt);
+            ca->rem_port = new TapSinkPort();
+            ca->rem_port->createPort("cd-rem", fmt);
+            ca->inj_port = new InjectSourcePort();
+            ca->inj_port->createPort("cd-inj", fmt);
+            call->audio.store(ca);
+        }
+        CallAudio* a = call->audio.load();
+        // 幂等：re-INVITE（恢复/咨询转）会再次触发 onCallMediaState，先断开旧连接避免重复混音
+        try { a->cap_dev.stopTransmit(a->aud_med); } catch (pj::Error&) {}
+        try { a->cap_dev.stopTransmit(*a->cap_port); } catch (pj::Error&) {}
+        try { a->aud_med.stopTransmit(*a->rem_port); } catch (pj::Error&) {}
+        try { a->aud_med.stopTransmit(a->play_dev); } catch (pj::Error&) {}
+        try { a->inj_port->stopTransmit(a->aud_med); } catch (pj::Error&) {}
+        try { a->inj_port->stopTransmit(a->play_dev); } catch (pj::Error&) {}
+        a->aud_med = aud_med;
+        // tap 链路：麦克风 → 左声道收集；通话媒体 → 远端客户收集
+        a->cap_dev.startTransmit(*a->cap_port);
+        a->aud_med.startTransmit(*a->rem_port);
+        // 听筒链路：远端客户 → 扬声器
+        a->aud_med.startTransmit(a->play_dev);
+        // AI 注入链路：AI TTS → 通话媒体；同时送扬声器便于坐席监听（队列空时为空帧/静音）
+        a->inj_port->startTransmit(a->aud_med);
+        a->inj_port->startTransmit(a->play_dev);
+        // 上行链路：本地麦 → 通话媒体（用户静音或 AI 接管抑制时断开）
+        if (!call->muted.load() && !call->suppressed.load()) a->cap_dev.startTransmit(a->aud_med);
+        a->wired = true;
+        sip_log("audio wired call=%s", call->internal_id.c_str());
     } catch (pj::Error& e) {
         sip_log("media wiring failed: %s", e.info().c_str());
+    }
+}
+
+void PjsipEngine::Impl::release_call_audio(PjsipCall* call) {
+    if (!call) return;
+    CallAudio* a = call->audio.exchange(nullptr);
+    if (!a) return;
+    auto safe_stop = [](const pj::AudioMedia* src, const pj::AudioMedia* sink) {
+        if (!src || !sink) return;
+        try {
+            src->stopTransmit(*sink);
+        } catch (...) {
+        }
+    };
+    safe_stop(&a->cap_dev, &a->aud_med);
+    safe_stop(&a->cap_dev, a->cap_port);
+    safe_stop(&a->aud_med, a->rem_port);
+    safe_stop(&a->aud_med, &a->play_dev);
+    safe_stop(a->inj_port, &a->aud_med);
+    safe_stop(a->inj_port, &a->play_dev);
+    delete a->cap_port;  // ~AudioMediaPort 会从会议桥注销端口
+    delete a->rem_port;
+    delete a->inj_port;
+    delete a;
+}
+
+void PjsipEngine::Impl::update_uplink(PjsipCall* call) {
+    if (!call) return;
+    CallAudio* a = call->audio.load();
+    if (!a || !a->wired) return;
+    const bool allow = !call->muted.load() && !call->suppressed.load();
+    try {
+        if (allow) {
+            a->cap_dev.startTransmit(a->aud_med);
+        } else {
+            a->cap_dev.stopTransmit(a->aud_med);
+        }
+    } catch (pj::Error& e) {
+        sip_log("update uplink failed: %s", e.info().c_str());
+    }
+}
+
+void PjsipEngine::Impl::drain_audio() {
+    for (auto& kv : calls) {
+        CallEntry& entry = kv.second;
+        PjsipCall* c = entry.call;
+        if (!c) continue;
+        CallAudio* a = c->audio.load();
+        if (!a) continue;
+        std::vector<int16_t> cap, rem;
+        if (a->cap_port) a->cap_port->take(cap);
+        if (a->rem_port) a->rem_port->take(rem);
+        if (!audio_listener) continue;
+        if (!cap.empty()) {
+            audio_listener->on_sip_capture_audio(entry.info.call_id, cap.data(), cap.size());
+        }
+        if (!rem.empty()) {
+            audio_listener->on_sip_remote_audio(entry.info.call_id, rem.data(), rem.size());
+        }
     }
 }
 
@@ -706,6 +944,7 @@ void PjsipEngine::Impl::handle_event(Event& ev) {
                     consults.erase(cit);
                     if (listener) listener->on_consult_state_changed(ev.call_id, CallState::Idle, 0);
                 }
+                release_call_audio(entry->call);
                 emit_call_state(*entry);
                 break;
             }
@@ -727,6 +966,7 @@ void PjsipEngine::Impl::handle_event(Event& ev) {
                     ce.call = nullptr;
                 }
                 const std::string primary_id = ce.primary_id;
+                if (ce.call) release_call_audio(ce.call);
                 consults.erase(cit);
                 // 咨询失败/被拒/对方挂断：恢复主通话并通知 UI 回到输入状态
                 CallEntry* primary = find_call(primary_id);
@@ -1319,10 +1559,44 @@ bool PjsipEngine::set_hold(const std::string& call_id, bool hold) {
 bool PjsipEngine::set_mute(const std::string& call_id, bool mute) {
     if (!impl_) return false;
     CallEntry* entry = impl_->find_call(call_id);
-    if (!entry) return false;
-    // 媒体静音依赖会议桥端口连接；当前仅记录状态供 UI/遥测使用（真实静音待媒体层接入）
+    if (!entry || !entry->call) return false;
+    entry->call->muted.store(mute);
     entry->info.muted = mute;
+    // 真实静音：仅断开「本地麦 → 通话媒体」的上行发送；录音 tap（cap_port）继续采集本地麦（Q11）
+    impl_->update_uplink(entry->call);
     return true;
+}
+
+void PjsipEngine::set_audio_listener(SipAudioListener* listener) {
+    if (impl_) impl_->audio_listener = listener;
+}
+
+bool PjsipEngine::push_remote_audio(const std::string& call_id, const int16_t* pcm, size_t samples) {
+    if (!impl_ || !pcm || samples == 0) return false;
+    CallEntry* entry = impl_->find_call(call_id);
+    if (!entry || !entry->call) return false;
+    CallAudio* a = entry->call->audio.load();
+    if (!a || !a->inj_port) return false;
+    if (entry->info.state != CallState::Connected) return false;  // 保持/转接/未接通不向客户播报
+    a->inj_port->push(pcm, samples);
+    return true;
+}
+
+void PjsipEngine::flush_remote_audio(const std::string& call_id) {
+    if (!impl_) return;
+    CallEntry* entry = impl_->find_call(call_id);
+    if (!entry || !entry->call) return;
+    CallAudio* a = entry->call->audio.load();
+    if (!a || !a->inj_port) return;
+    a->inj_port->flush();
+}
+
+void PjsipEngine::set_uplink_suppressed(const std::string& call_id, bool suppressed) {
+    if (!impl_) return;
+    CallEntry* entry = impl_->find_call(call_id);
+    if (!entry || !entry->call) return;
+    entry->call->suppressed.store(suppressed);
+    impl_->update_uplink(entry->call);
 }
 
 bool PjsipEngine::blind_transfer(const std::string& call_id, const std::string& target) {
@@ -1473,6 +1747,7 @@ void PjsipEngine::tick(int64_t now_ms) {
     if (!impl_) return;
     impl_->now_ms = now_ms > 0 ? now_ms : wall_now_ms();
     impl_->process_events();
+    impl_->drain_audio();
     impl_->notify_reg_changes();
     impl_->cleanup_calls();
 }

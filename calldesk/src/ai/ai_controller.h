@@ -87,6 +87,13 @@ public:
     // 上行客户音频（已重采样至 ai 上行采样率，PCM16LE 单声道）；未激活/告别期间丢弃
     bool push_customer_audio(const std::vector<uint8_t>& pcm);
 
+    // 下行 AI 音频（TTS，PCM16LE、服务端采样率）：仅在 AI 接管（calls_.ai_active）且未被打断门控时回调
+    using DownlinkAudioCallback = std::function<void(const std::vector<uint8_t>& pcm, int sample_rate, int channels)>;
+    void set_downlink_audio_callback(DownlinkAudioCallback cb) { downlink_cb_ = std::move(cb); }
+    // 打断 / 人工接管 / 会话关闭时的「停播清队列」回调（清空引擎注入缓冲）
+    void set_audio_flush_callback(std::function<void()> cb) { flush_cb_ = std::move(cb); }
+    bool downlink_allowed() const { return downlink_allowed_; }
+
     // 供设置页调用：写入/读取 AI API Key（仅进钥匙串）
     bool set_api_key(const std::string& key);
     bool has_api_key() const;
@@ -107,6 +114,7 @@ public:
     void on_ai_timeout_to_human() override;
     void on_ai_failed(const std::string& reason) override;
     void on_ai_barge_in() override;
+    void on_ai_response_started() override;
     void on_ai_log(const std::string& message) override;
 
     // ---- CallManagerListener（转发给 ui_）----
@@ -173,6 +181,9 @@ private:
     bool fallback_attempted_ = false;
     bool connect_fallback_tried_ = false;
 
+    DownlinkAudioCallback downlink_cb_;
+    std::function<void()> flush_cb_;
+    bool downlink_allowed_ = true;
     int transcript_events_ = 0;
     int audio_frames_down_ = 0;
     int audio_samples_down_ = 0;

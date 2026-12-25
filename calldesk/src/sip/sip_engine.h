@@ -2,6 +2,8 @@
 // SIP 适配层接口（PRD 3.1 / 7.1）。真实实现为 sip/pjsip_engine.cpp；无 PJSIP 时使用 MockSipEngine。
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -27,10 +29,46 @@ public:
     }
 };
 
+// 媒体音频 tap 监听（PRD 7.2.3 / 7.3.10）：真实引擎从 pjmedia 会议桥端口取 PCM，
+// 在引擎 tick()（主线程）中回调；采样率固定为会议桥时钟 16 kHz 单声道 PCM16。
+class SipAudioListener {
+public:
+    virtual ~SipAudioListener() = default;
+    // 本地麦克风（上行前、静音状态下的原始音频）
+    virtual void on_sip_capture_audio(const std::string& call_id, const int16_t* pcm, size_t samples) {
+        (void)call_id;
+        (void)pcm;
+        (void)samples;
+    }
+    // 远端客户音频（RTP 解码后）
+    virtual void on_sip_remote_audio(const std::string& call_id, const int16_t* pcm, size_t samples) {
+        (void)call_id;
+        (void)pcm;
+        (void)samples;
+    }
+};
+
 class ISipEngine {
 public:
     virtual ~ISipEngine() = default;
     virtual void set_listener(SipEventListener* listener) = 0;
+
+    // ---- 媒体音频（真实引擎实现；Mock 默认丢弃/无操作）----
+    virtual void set_audio_listener(SipAudioListener* listener) { (void)listener; }
+    // 向远端注入音频（AI TTS）：16 kHz 单声道 PCM16，引擎按 20 ms 节奏发往通话编码
+    virtual bool push_remote_audio(const std::string& call_id, const int16_t* pcm, size_t samples) {
+        (void)call_id;
+        (void)pcm;
+        (void)samples;
+        return false;
+    }
+    // 打断播报：清空待注入远端的音频队列
+    virtual void flush_remote_audio(const std::string& call_id) { (void)call_id; }
+    // AI 接管期间抑制本地上行（本地麦不发给客户，但录音 tap 与用户静音互不影响）
+    virtual void set_uplink_suppressed(const std::string& call_id, bool suppressed) {
+        (void)call_id;
+        (void)suppressed;
+    }
 
     // 账号生命周期（密码仅在内存中交给 SIP 栈，不落库）
     virtual bool upsert_account(const Account& acc, const std::string& password) = 0;

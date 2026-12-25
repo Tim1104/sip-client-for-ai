@@ -92,6 +92,8 @@ public:
     // 建连失败 / 重连耗尽 / 致命错误：reason 为错误码（connect_failed / backend_disconnected / fatal_error）
     virtual void on_ai_failed(const std::string& reason) { (void)reason; }
     virtual void on_ai_barge_in() {}
+    // 新一轮 AI 响应开始（bot-llm-started / bot-started-speaking）：允许重新下发 AI 音频
+    virtual void on_ai_response_started() {}
     virtual void on_ai_log(const std::string& message) { (void)message; }
 };
 

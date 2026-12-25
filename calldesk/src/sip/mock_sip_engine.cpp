@@ -547,6 +547,40 @@ bool MockSipEngine::set_mute(const std::string& call_id, bool mute) {
     return true;
 }
 
+bool MockSipEngine::push_remote_audio(const std::string& call_id, const int16_t* pcm, size_t samples) {
+    const CallInfo* c = find_call(call_id);
+    if (!c || !pcm || samples == 0) return false;
+    if (c->state != CallState::Connected) return false;
+    injected_audio_.insert(injected_audio_.end(), pcm, pcm + samples);
+    ++injected_audio_calls_;
+    return true;
+}
+
+void MockSipEngine::flush_remote_audio(const std::string& call_id) {
+    if (!find_call(call_id)) return;
+    injected_audio_.clear();
+    ++flush_remote_count_;
+}
+
+void MockSipEngine::set_uplink_suppressed(const std::string& call_id, bool suppressed) {
+    if (!find_call(call_id)) return;
+    uplink_suppressed_ = suppressed;
+}
+
+bool MockSipEngine::simulate_capture_audio(const std::string& call_id, const int16_t* pcm, size_t samples) {
+    const CallInfo* c = find_call(call_id);
+    if (!c || c->state != CallState::Connected) return false;
+    if (audio_listener_) audio_listener_->on_sip_capture_audio(call_id, pcm, samples);
+    return true;
+}
+
+bool MockSipEngine::simulate_remote_audio(const std::string& call_id, const int16_t* pcm, size_t samples) {
+    const CallInfo* c = find_call(call_id);
+    if (!c || c->state != CallState::Connected) return false;
+    if (audio_listener_) audio_listener_->on_sip_remote_audio(call_id, pcm, samples);
+    return true;
+}
+
 bool MockSipEngine::blind_transfer(const std::string& call_id, const std::string& target) {
     CallInfo* c = find_call(call_id);
     if (!c) return false;

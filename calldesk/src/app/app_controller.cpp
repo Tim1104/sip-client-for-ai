@@ -11,6 +11,7 @@
 #include "core/json.h"
 #include "core/paths.h"
 #include "core/rules/config_rules.h"
+#include "media/audio_bridge.h"
 #ifdef CALLDESK_HAVE_PJSIP
 #include "sip/pjsip_engine.h"
 #endif
@@ -147,8 +148,13 @@ AppController::AppController(AppPaths paths, AppDeps deps, bool demo_seed)
                                              factory);
     ai_->set_ui_listener(this);
     ai_->set_ui_event_callback([this](const ai::AiUiEvent& ev) { handle_ai_event(ev); });
+    ai_->set_downlink_audio_callback(
+        [this](const std::vector<uint8_t>& pcm, int rate, int ch) { handle_ai_downlink(pcm, rate, ch); });
+    ai_->set_audio_flush_callback([this]() { handle_ai_audio_flush(); });
     calls_->set_listener(ai_.get());
     calls_->set_ai_available(ai_->config_valid(nullptr));
+    // 真实 SIP 引擎媒体 tap（16 kHz 单声道 PCM）：录音与 AI 音频桥的输入
+    sip_engine_->set_audio_listener(this);
 }
 
 AppController::~AppController() {
@@ -186,6 +192,7 @@ bool AppController::initialize(std::string* error) {
     for (const auto& rec : media_->recover_partials()) {
         recordings_.insert_recovered(rec, clock_.now_ms());
     }
+    configure_audio_bridge();
 
     // 日志与抓包
     diagnostics::DiagConfig dcfg = diagnostics::DiagConfig::load(settings_);
@@ -366,20 +373,8 @@ void AppController::tick() {
     ai_->tick(now);
     if (ai_queue_) ai_queue_->pump();
 
-    // 录音：按真实时间写入静音帧保持时间轴（接入真实媒体后改为写入 PCM）
-    if (media_ && calls_->has_active_call()) {
-        const std::string cid = calls_->current_call_id();
-        if (media_->is_recording(cid)) {
-            const int64_t elapsed = now - last_silence_append_ms_;
-            if (elapsed >= 20) {
-                const int64_t capped = std::min<int64_t>(elapsed, 1000);
-                const size_t frames = static_cast<size_t>(capped * 16);  // 16 kHz
-                std::vector<int16_t> zeros(frames, 0);
-                media_->append(cid, zeros.data(), zeros.data(), frames, nullptr);
-                last_silence_append_ms_ = now;
-            }
-        }
-    }
+    // 媒体音频桥：真实 tap → 录音双声道 / AI 上行 / AI 下行注入 / 保持静音占位
+    pump_audio(now);
 
     // AI 测试连接
     if (ai_test_state_ == AiTestState::Running && ai_test_session_) {
@@ -759,6 +754,7 @@ void AppController::on_settings_changed(const std::string& section) {
         diag_.set_config(cfg);
     } else if (section == "ai") {
         calls_->set_ai_available(ai_->config_valid(nullptr));
+        configure_audio_bridge();
         emit_deployment_state();
     }
     if (listener_) listener_->on_changed();
@@ -932,7 +928,7 @@ void AppController::start_auto_recording(const CallSnapshot& snapshot) {
         diag_.warn("app", "REC_FAILED " + err, clock_.now_ms());
         return;
     }
-    last_silence_append_ms_ = clock_.now_ms();
+    last_audio_append_ms_ = clock_.now_ms();
     calls_->set_recording(true);
     diag_.info("app", "recording started " + rid, clock_.now_ms());
 }
@@ -949,6 +945,23 @@ void AppController::on_call_changed(const CallSnapshot& snapshot) {
             ai_latency_ms_ = 0;
             const CallRecord& rec = calls_->current_record();
             tracked_record_id_ = rec.id.empty() ? snapshot.call_id : rec.id;
+            audio_bridge_.reset();
+            last_audio_append_ms_ = clock_.now_ms();
+            audio_append_error_logged_ = false;
+            tracked_ai_active_ = false;
+        }
+        // AI 接管状态变化：抑制/恢复本地上行；退出 AI 接管或离开接通态时停止 AI 播报并清队列
+        if (snapshot.ai_active != tracked_ai_active_) {
+            tracked_ai_active_ = snapshot.ai_active;
+            sip_engine_->set_uplink_suppressed(snapshot.call_id, snapshot.ai_active);
+            if (!snapshot.ai_active) {
+                audio_bridge_.flush_ai();
+                sip_engine_->flush_remote_audio(snapshot.call_id);
+            }
+        }
+        if (snapshot.state != sip::CallState::Connected) {
+            audio_bridge_.discard_pending();
+            sip_engine_->flush_remote_audio(snapshot.call_id);
         }
         if (snapshot.state == sip::CallState::Connected) {
             if (tracked_connected_at_ == 0) tracked_connected_at_ = snapshot.connected_at_ms;
@@ -973,6 +986,101 @@ void AppController::on_incoming_call(const CallSnapshot& snapshot) {
     if (listener_) {
         listener_->on_changed();
         listener_->on_incoming(snapshot);
+    }
+}
+
+// ---------------- 媒体音频桥 ----------------
+
+media::AudioBridgeConfig AppController::bridge_config() const {
+    media::AudioBridgeConfig cfg;
+    cfg.call_rate = 16000;  // pjmedia 会议桥时钟与录音采样率
+    cfg.ai_up_rate = settings_.get_int("ai.sample_rate_up", 16000);
+    cfg.ai_down_rate = settings_.get_int("ai.sample_rate_down", 8000);
+    cfg.frame_ms = settings_.get_int("ai.frame_ms", 20);
+    return cfg;
+}
+
+void AppController::configure_audio_bridge() { audio_bridge_.configure(bridge_config()); }
+
+void AppController::on_sip_capture_audio(const std::string& call_id, const int16_t* pcm, size_t samples) {
+    if (!call_tracked_ || call_id != tracked_call_id_) return;
+    audio_bridge_.on_capture(pcm, samples);
+}
+
+void AppController::on_sip_remote_audio(const std::string& call_id, const int16_t* pcm, size_t samples) {
+    if (!call_tracked_ || call_id != tracked_call_id_) return;
+    audio_bridge_.on_remote(pcm, samples);
+}
+
+void AppController::handle_ai_downlink(const std::vector<uint8_t>& pcm, int sample_rate, int channels) {
+    if (!calls_ || !calls_->has_active_call()) return;
+    const CallSnapshot snap = calls_->snapshot();
+    if (!snap.ai_active || snap.state != sip::CallState::Connected) return;
+    if (!call_tracked_ || snap.call_id != tracked_call_id_) return;
+    const std::vector<int16_t> samples = media::pcm16_from_le_bytes(pcm.data(), pcm.size(), channels);
+    if (samples.empty()) return;
+    audio_bridge_.on_ai_downlink(samples.data(), samples.size(), sample_rate);
+}
+
+void AppController::handle_ai_audio_flush() {
+    audio_bridge_.flush_ai();
+    if (call_tracked_ && !tracked_call_id_.empty()) sip_engine_->flush_remote_audio(tracked_call_id_);
+}
+
+void AppController::pump_audio(int64_t now) {
+    if (!media_ || !calls_ || !calls_->has_active_call()) {
+        audio_bridge_.discard_pending();
+        return;
+    }
+    const CallSnapshot snap = calls_->snapshot();
+    const std::string cid = snap.call_id;
+    if (!call_tracked_ || tracked_call_id_ != cid) return;
+    const bool connected = snap.state == sip::CallState::Connected;
+    const bool recording = media_->is_recording(cid);
+
+    auto append_silence = [&](int64_t elapsed_ms) {
+        if (!recording) return;
+        const int64_t capped = std::min<int64_t>(elapsed_ms, 1000);
+        const size_t frames = static_cast<size_t>(capped) * 16;  // 16 kHz 单声道帧数
+        if (frames == 0) return;
+        std::vector<int16_t> zeros(frames, 0);
+        media_->append(cid, zeros.data(), zeros.data(), frames, nullptr);
+        last_audio_append_ms_ = now;
+    };
+
+    if (!connected) {
+        // 保持/转接中：丢弃媒体缓冲并写静音占位（Q10/Q11），不向 AI 发送也不注入播报
+        audio_bridge_.discard_pending();
+        if (last_audio_append_ms_ > 0 && now - last_audio_append_ms_ >= 250) {
+            append_silence(now - last_audio_append_ms_);
+        }
+        return;
+    }
+
+    media::AudioBridge::Output out = audio_bridge_.pump();
+    // AI 下行 TTS → 注入远端（仅 AI 接管中；引擎按 20 ms 节奏发送）
+    if (!out.playback.empty() && snap.ai_active) {
+        sip_engine_->push_remote_audio(cid, out.playback.data(), out.playback.size());
+    }
+    // 客户音频 → AI 上行（仅 AI 接管且 WebSocket 已连接；20 ms 帧）
+    if (snap.ai_active && snap.ws_connected) {
+        for (const auto& frame : out.uplink) ai_->push_customer_audio(frame);
+    }
+    // 录音双声道落盘（左=本地麦 + AI 播报，右=客户远端）
+    bool wrote = false;
+    if (recording && !out.rec_right.empty()) {
+        std::string err;
+        if (media_->append(cid, out.rec_left.data(), out.rec_right.data(), out.rec_right.size(), &err)) {
+            wrote = true;
+            last_audio_append_ms_ = now;
+        } else if (!audio_append_error_logged_) {
+            audio_append_error_logged_ = true;
+            diag_.warn("app", "REC_APPEND_FAILED " + err, now);
+        }
+    }
+    if (!wrote && last_audio_append_ms_ > 0 && now - last_audio_append_ms_ >= 250) {
+        // 媒体流暂未到达（tap 未起流/无音频设备）：按墙钟补静音，保持录音时间轴连续
+        append_silence(now - last_audio_append_ms_);
     }
 }
 
@@ -1055,6 +1163,10 @@ void AppController::on_call_ended(const CallRecord& record, bool transferred) {
         toast("通话已结束" + mail_suffix);
     }
 
+    audio_bridge_.reset();
+    last_audio_append_ms_ = 0;
+    audio_append_error_logged_ = false;
+    tracked_ai_active_ = false;
     call_tracked_ = false;
     tracked_call_id_.clear();
     tracked_record_id_.clear();

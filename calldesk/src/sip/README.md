@@ -27,10 +27,18 @@ cmake -S . -B build -DCALLDESK_WITH_PJSIP=ON
 
 - 已接入：多账号注册/注销/重注册（摘要鉴权、自动 401/407/423 重试）、单活动通话呼入/呼出、接听/拒接 486|603/挂断、
   保持/恢复（re-INVITE）、盲转 REFER（`onCallTransferStatus` → 202/最终结果）、咨询转（保持主叫 + 新建咨询腿，
-  完成时 `xferReplaces`，取消/失败自动恢复主叫）、来电并发超限回 486 Busy Here、音频经 pjsua 会议桥自动接声卡。
+  完成时 `xferReplaces`，取消/失败自动恢复主叫）、来电并发超限回 486 Busy Here。
+- 媒体层（PRD 7.2.3 / 7.3.10）：每通主通话在 16 kHz 会议桥上创建三个 `AudioMediaPort`——
+  `cd-cap`（本地麦 tap）、`cd-rem`（远端客户 tap，含静音帧补零保持时间轴）、`cd-inj`（AI TTS 注入通话，
+  `onFrameRequested` 按 20 ms 节奏取队列、不足一帧先攒帧避免起播顿挫）；`aud_med → 扬声器` 正常播放，
+  `cd-inj → 扬声器` 便于坐席监听 AI 播报；咨询腿只接 `麦克风 ↔ 通话 ↔ 扬声器`（无 tap/注入）。
+  `set_mute` 为真实静音（断开「麦克风 → 通话媒体」上行，tap 仍采集本地麦，录音与转写不受影响）；`set_uplink_suppressed`
+  在 AI 接管期间抑制本地上行；`push_remote_audio / flush_remote_audio` 仅在接通态向客户注入/清空 AI 音频。
+  tap 帧经主线程 `tick()` 派发 `SipAudioListener`（`on_sip_capture_audio / on_sip_remote_audio`）。
 - 线程模型：pjsua 回调线程只投递事件队列，主线程在 `tick()` 排空并回调 `SipEventListener`；
   注册状态由注册回调直接写入（互斥锁 + 条件变量），`test_connection()` 阻塞等待 REGISTER 结果（≤8 s）。
-- 已知限制：`set_mute` 目前仅记录状态（媒体端口静音待媒体层接入）；STUN/ICE 使用 pjsua 默认配置；
+- 已知限制：DTMF 按键（RFC 2833 / SIP INFO）尚未对外暴露、会议桥音频电平表/设备热插拔待接入；
+  STUN/ICE 使用 pjsua 默认配置；
   TLS 传输创建依赖 pjsua 内置 TLS（无客户端证书时按 pjproject 行为可能拒绝握手）；咨询转的 `xferReplaces`
   后立即挂断咨询腿，依赖对端 PBX 完成 Replaces 流程。
 - 联调环境变量：`CALLDESK_NET_DEBUG=1` 输出 `[sip]` 调试日志与 pjsua 详细日志；`CALLDESK_SIP_NO_AUDIO=1`

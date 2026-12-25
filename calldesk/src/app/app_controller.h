@@ -18,6 +18,7 @@
 #include "diagnostics/diag_log.h"
 #include "diagnostics/sip_pcap.h"
 #include "mail/mail_service.h"
+#include "media/audio_bridge.h"
 #include "media/recording_manager.h"
 #include "records/call_record_repository.h"
 #include "records/recording_repository.h"
@@ -43,7 +44,9 @@ struct AppDeps {
     ai::AiController::TransportFactory ai_transport_factory;
 };
 
-class AppController : public CallManagerListener, public sip::SipEventListener {
+class AppController : public CallManagerListener,
+                      public sip::SipEventListener,
+                      public sip::SipAudioListener {
 public:
     class Listener {
     public:
@@ -79,6 +82,7 @@ public:
     ai::AiController& ai() { return *ai_; }
     mail::MailService& mail() { return mail_; }
     media::RecordingManager& media() { return *media_; }
+    const media::AudioBridge& audio_bridge() const { return audio_bridge_; }
     telemetry::RelayService& relay() { return relay_; }
     diagnostics::DiagLog& diag() { return diag_; }
     diagnostics::SipPcapWriter& pcap() { return pcap_; }
@@ -142,6 +146,12 @@ public:
     void on_toast(const std::string& message, bool is_error) override;
     void on_missed_call_reminder(const CallSnapshot& snapshot) override;
 
+    // ---- SipAudioListener（真实 SIP 引擎媒体 tap / AI 音频桥）----
+    void on_sip_capture_audio(const std::string& call_id, const int16_t* pcm,
+                              size_t samples) override;
+    void on_sip_remote_audio(const std::string& call_id, const int16_t* pcm,
+                             size_t samples) override;
+
     // ---- SipEventListener（注册状态转发）----
     void on_registration_changed(const std::string& account_id,
                                  const sip::RegRuntime& rt) override;
@@ -166,6 +176,12 @@ private:
     void seed_default_contacts();
     void start_auto_recording(const CallSnapshot& snapshot);
     void handle_ai_event(const ai::AiUiEvent& ev);
+    media::AudioBridgeConfig bridge_config() const;
+    void configure_audio_bridge();
+    // 媒体音频桥：录音双声道 / AI 上下行 / 保持静音占位（tick 调用）
+    void pump_audio(int64_t now_ms);
+    void handle_ai_downlink(const std::vector<uint8_t>& pcm, int sample_rate, int channels);
+    void handle_ai_audio_flush();
     void finish_recording_for_call(const CallRecord& record);
     void apply_relay_policy();
     void ensure_relay_running();
@@ -194,6 +210,7 @@ private:
     std::shared_ptr<ai::DeferredQueue> ai_queue_;
     std::unique_ptr<ai::AiController> ai_;
     std::unique_ptr<media::RecordingManager> media_;
+    media::AudioBridge audio_bridge_;
     mail::MailService mail_;
     telemetry::RelayService relay_;
     diagnostics::DiagLog diag_;
@@ -214,7 +231,9 @@ private:
     std::string tracked_call_id_;
     std::string tracked_record_id_;
     int64_t tracked_connected_at_ = 0;
-    int64_t last_silence_append_ms_ = 0;
+    int64_t last_audio_append_ms_ = 0;
+    bool audio_append_error_logged_ = false;
+    bool tracked_ai_active_ = false;
     std::vector<TranscriptSegment> segments_;
     bool partial_open_ = false;
     std::string partial_speaker_;

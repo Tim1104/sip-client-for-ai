@@ -18,6 +18,7 @@
 #include <QTimer>
 #include <QVariant>
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -330,8 +331,34 @@ int main(int argc, char** argv) {
     if (!sip_selftest.isEmpty()) {
         auto pump = [&ctrl](int ms) {
             QElapsedTimer t;
+            QElapsedTimer media_t;
             t.start();
+            media_t.start();
+            qint64 fed_ms = 0;
             while (t.elapsed() < ms) {
+                // Mock SIP 下按真实时间模拟媒体 tap（本地麦 440 Hz / 远端 660 Hz），
+                // 用于验证 录音双声道 + AI 上下行音频桥 的端到端接线。
+                if (auto* m = ctrl.mock_sip(); m && ctrl.calls().has_active_call()) {
+                    const auto snap = ctrl.calls().snapshot();
+                    if (snap.state == calldesk::sip::CallState::Connected) {
+                        const qint64 want = media_t.elapsed();
+                        if (want - fed_ms >= 20) {
+                            size_t n = static_cast<size_t>((want - fed_ms) * 16);  // 16 kHz
+                            if (n > 3200) n = 3200;
+                            std::vector<int16_t> mic(n), rem(n);
+                            for (size_t i = 0; i < n; ++i) {
+                                const double idx = static_cast<double>(fed_ms * 16 + static_cast<qint64>(i));
+                                mic[i] = static_cast<int16_t>(
+                                    1200.0 * std::sin(2.0 * 3.14159265358979 * 440.0 * idx / 16000.0));
+                                rem[i] = static_cast<int16_t>(
+                                    600.0 * std::sin(2.0 * 3.14159265358979 * 660.0 * idx / 16000.0));
+                            }
+                            m->simulate_capture_audio(snap.call_id, mic.data(), mic.size());
+                            m->simulate_remote_audio(snap.call_id, rem.data(), rem.size());
+                            fed_ms = want;
+                        }
+                    }
+                }
                 ctrl.tick();
                 QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
                 QThread::msleep(15);
@@ -426,8 +453,34 @@ int main(int argc, char** argv) {
     if (!ai_selftest.isEmpty()) {
         auto pump = [&ctrl](int ms) {
             QElapsedTimer t;
+            QElapsedTimer media_t;
             t.start();
+            media_t.start();
+            qint64 fed_ms = 0;
             while (t.elapsed() < ms) {
+                // Mock SIP 下按真实时间模拟媒体 tap（本地麦 440 Hz / 远端 660 Hz），
+                // 用于验证 录音双声道 + AI 上下行音频桥 的端到端接线。
+                if (auto* m = ctrl.mock_sip(); m && ctrl.calls().has_active_call()) {
+                    const auto snap = ctrl.calls().snapshot();
+                    if (snap.state == calldesk::sip::CallState::Connected) {
+                        const qint64 want = media_t.elapsed();
+                        if (want - fed_ms >= 20) {
+                            size_t n = static_cast<size_t>((want - fed_ms) * 16);  // 16 kHz
+                            if (n > 3200) n = 3200;
+                            std::vector<int16_t> mic(n), rem(n);
+                            for (size_t i = 0; i < n; ++i) {
+                                const double idx = static_cast<double>(fed_ms * 16 + static_cast<qint64>(i));
+                                mic[i] = static_cast<int16_t>(
+                                    1200.0 * std::sin(2.0 * 3.14159265358979 * 440.0 * idx / 16000.0));
+                                rem[i] = static_cast<int16_t>(
+                                    600.0 * std::sin(2.0 * 3.14159265358979 * 660.0 * idx / 16000.0));
+                            }
+                            m->simulate_capture_audio(snap.call_id, mic.data(), mic.size());
+                            m->simulate_remote_audio(snap.call_id, rem.data(), rem.size());
+                            fed_ms = want;
+                        }
+                    }
+                }
                 ctrl.tick();
                 QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
                 QThread::msleep(15);
@@ -457,12 +510,19 @@ int main(int argc, char** argv) {
                 std::printf("AI_SELFTEST answered=%d\n", answered ? 1 : 0);
                 pump(12000);
                 const auto snap = ctrl.calls().snapshot();
+                const size_t injected = ctrl.mock_sip() ? ctrl.mock_sip()->injected_audio().size() : 0;
+                const bool suppressed = ctrl.mock_sip() ? ctrl.mock_sip()->uplink_suppressed() : false;
+                const uint64_t rec_bytes = ctrl.media().dir_size_bytes();
                 std::printf("AI_SELFTEST state=%d active=%d ai_active=%d ws=%d ws_conn=%d "
-                            "transcripts=%d audio_frames=%d err=%s\n",
+                            "transcripts=%d audio_frames=%d uplink_frames=%d injected=%zu "
+                            "suppressed=%d rec_bytes=%llu err=%s\n",
                             static_cast<int>(snap.state), snap.active ? 1 : 0,
                             snap.ai_active ? 1 : 0, snap.ws_requested ? 1 : 0,
                             snap.ws_connected ? 1 : 0, ctrl.ai().transcript_events(),
-                            ctrl.ai().audio_frames_down(), ctrl.ai().last_error().c_str());
+                            ctrl.ai().audio_frames_down(), ctrl.audio_bridge().uplink_frames_out(),
+                            injected, suppressed ? 1 : 0,
+                            static_cast<unsigned long long>(rec_bytes),
+                            ctrl.ai().last_error().c_str());
                 ctrl.hangup();
                 pump(800);
             }
