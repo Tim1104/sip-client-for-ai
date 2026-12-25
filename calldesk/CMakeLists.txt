@@ -27,10 +27,15 @@ endforeach()
 list(FILTER CALLDESK_CORE_SOURCES EXCLUDE REGEX "(_qt\\.cpp$|main_qt\\.cpp$|pjsip_)")
 
 find_package(SQLite3 REQUIRED)
+if(TARGET SQLite3::SQLite3)
+  set(CALLDESK_SQLITE_TARGET SQLite3::SQLite3)
+else()
+  set(CALLDESK_SQLITE_TARGET SQLite::SQLite3)
+endif()
 
 add_library(calldesk_core STATIC ${CALLDESK_CORE_SOURCES})
 target_include_directories(calldesk_core PUBLIC src)
-target_link_libraries(calldesk_core PUBLIC SQLite::SQLite3)
+target_link_libraries(calldesk_core PUBLIC ${CALLDESK_SQLITE_TARGET})
 target_compile_definitions(calldesk_core PUBLIC
   CALLDESK_VERSION="${PROJECT_VERSION}"
   CALLDESK_SOURCE_URL="${CALLDESK_SOURCE_URL}")
