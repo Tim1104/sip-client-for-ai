@@ -127,6 +127,7 @@ public:
     int first_audio_ms() const { return first_audio_ms_; }
     int reconnect_attempts() const { return reconnect_attempts_; }
     int last_close_code() const { return last_close_code_; }
+    const std::string& last_close_reason() const { return last_close_reason_; }
     const std::string& url() const { return url_; }
     const std::map<std::string, std::string>& headers() const { return headers_; }
 
@@ -176,6 +177,7 @@ private:
     int reconnect_attempts_ = 0;
     int64_t reconnect_at_ms_ = 0;
     int last_close_code_ = 0;
+    std::string last_close_reason_;
 
     bool bot_speaking_ = false;
     bool bot_generating_ = false;

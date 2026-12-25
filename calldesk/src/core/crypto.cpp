@@ -191,4 +191,37 @@ std::string uuid_v4() {
     return s;
 }
 
+std::string stable_call_uuid(const std::string& internal_call_id) {
+    static const char* kHex = "0123456789abcdef";
+    bool uuid_like = internal_call_id.size() == 36;
+    if (uuid_like) {
+        for (size_t i = 0; i < internal_call_id.size(); ++i) {
+            const char c = internal_call_id[i];
+            if (i == 8 || i == 13 || i == 18 || i == 23) {
+                if (c != '-') uuid_like = false;
+            } else if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'))) {
+                uuid_like = false;
+            }
+        }
+    }
+    if (uuid_like) {
+        std::string out = internal_call_id;
+        for (char& c : out) {
+            if (c >= 'A' && c <= 'F') c = static_cast<char>(c - 'A' + 'a');
+        }
+        return out;
+    }
+    const std::string hex = sha256_hex("calldesk-call:" + internal_call_id);
+    std::string out;
+    out.reserve(36);
+    for (size_t i = 0; i < 32; ++i) {
+        if (i == 8 || i == 12 || i == 16 || i == 20) out.push_back('-');
+        char c = hex[i];
+        if (i == 12) c = '4';  // 版本位
+        if (i == 16) c = "89ab"[hex[i] % 4];  // 变体位
+        out.push_back(c);
+    }
+    return out;
+}
+
 }  // namespace calldesk

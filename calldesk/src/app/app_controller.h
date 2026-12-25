@@ -74,6 +74,7 @@ public:
     sip::AccountRepository& accounts() { return accounts_; }
     sip::ISipEngine& sip() { return *sip_engine_; }
     sip::MockSipEngine* mock_sip() { return mock_sip_; }
+    bool using_real_sip() const { return real_sip_; }
     CallManager& calls() { return *calls_; }
     ai::AiController& ai() { return *ai_; }
     mail::MailService& mail() { return mail_; }
@@ -188,6 +189,7 @@ private:
     sip::AccountRepository accounts_;
     std::unique_ptr<sip::ISipEngine> sip_engine_;
     sip::MockSipEngine* mock_sip_ = nullptr;
+    bool real_sip_ = false;
     std::unique_ptr<CallManager> calls_;
     std::shared_ptr<ai::DeferredQueue> ai_queue_;
     std::unique_ptr<ai::AiController> ai_;

@@ -24,3 +24,4 @@
 | Q41 | `call.record` 中是否脱敏来电号码/SIP Call-ID | 首版按参考实现上报完整值，脱敏开关预留 |
 | Q42 | 桌面三平台更新包类型与通道映射 | 先做全量包 + sha256；包类型（Windows ZIP/MSI、macOS DMG、Linux AppImage/deb）在 M6 前定 |
 | Q44 | `transfer_to_contact` 工具名/提示词/`transfer.trigger` 枚举 | 客户端先注册并实现；trigger 报 `human` |
+| D11 | 真实传输接入 | 遥测用 `QtRelayHttp`（QtNetwork、环境代理、15 s 超时），AI 用 `QtAiTransport`（QWebSocket + protobuf 帧，ping 20 s 保活），SIP 用 `PjsipEngine`（pjsua2，静态库 + OpenSSL；无 PJSIP 或 `CALLDESK_FORCE_MOCK_SIP=1` 回退 Mock）。为兼容真实 sip-relay/Pipecat：心跳 `runtime` 仅在 linux/windows 输出（其余 null）；`call.record.call_id` 用 `stable_call_uuid` 生成 UUID；`end_reason` 按 outcome 兜底枚举、`in_business_hours` 恒为 bool；`deployment.state` 增加 `python="qt6"`；RTVI `client-ready` 必须携带 `id`（服务端 Pydantic 必填） | PRD 7.3、7.4；实测 relay/Pipecat 服务端校验 |

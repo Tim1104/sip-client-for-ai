@@ -6,10 +6,14 @@
 #include <filesystem>
 
 #include "app/about_info.h"
+#include "core/crypto.h"
 #include "core/format.h"
 #include "core/json.h"
 #include "core/paths.h"
 #include "core/rules/config_rules.h"
+#ifdef CALLDESK_HAVE_PJSIP
+#include "sip/pjsip_engine.h"
+#endif
 
 namespace calldesk {
 
@@ -48,7 +52,7 @@ telemetry::RelayRuntimeInfo make_runtime() {
 #if defined(__APPLE__)
     r.platform = "darwin";
 #elif defined(_WIN32)
-    r.platform = "win32";
+    r.platform = "windows";
 #else
     r.platform = "linux";
 #endif
@@ -104,11 +108,30 @@ AppController::AppController(AppPaths paths, AppDeps deps, bool demo_seed)
       demo_seed_(demo_seed) {
     ai_transport_factory_stored_ = deps.ai_transport_factory;
 
-    // SIP 引擎：当前提供 MockSipEngine（真实 PJSIP 适配器在安装 PJSIP 后替换）
-    auto mock = std::make_unique<sip::MockSipEngine>();
-    mock->tick(clock_.now_ms());
-    mock_sip_ = mock.get();
-    sip_engine_ = std::move(mock);
+    // SIP 引擎：编入 PJSIP 时用真实引擎（PjsipEngine）；否则或初始化失败（或
+    // CALLDESK_FORCE_MOCK_SIP=1 指定）时回退 MockSipEngine（离线演示/自动化测试）。
+    bool using_real_sip = false;
+    const char* force_mock_env = std::getenv("CALLDESK_FORCE_MOCK_SIP");
+    const bool force_mock = force_mock_env && std::string(force_mock_env) == "1";
+#ifdef CALLDESK_HAVE_PJSIP
+    if (!force_mock) {
+        auto real = std::make_unique<sip::PjsipEngine>();
+        if (real->ready()) {
+            real->tick(clock_.now_ms());
+            sip_engine_ = std::move(real);
+            using_real_sip = true;
+            real_sip_ = true;
+        } else {
+            diag_.warn("sip", "PJSIP 初始化失败，回退 MockSipEngine", clock_.now_ms());
+        }
+    }
+#endif
+    if (!using_real_sip) {
+        auto mock = std::make_unique<sip::MockSipEngine>();
+        mock->tick(clock_.now_ms());
+        mock_sip_ = mock.get();
+        sip_engine_ = std::move(mock);
+    }
 
     calls_ = std::make_unique<CallManager>(*sip_engine_, records_, db_, &settings_, clock_);
     calls_->set_forward_listener(this);
@@ -386,13 +409,37 @@ void AppController::tick() {
                    ai_test_session_->state() == ai::AiSessionState::Idle) {
             const std::string reason =
                 ai_test_listener_ ? ai_test_listener_->failure : std::string("connect_failed");
-            (void)reason;
+            const int close_code = ai_test_session_->last_close_code();
+            const std::string close_reason = ai_test_session_->last_close_reason();
             ai_test_session_.reset();
             ai_test_transport_.reset();
             ai_test_state_ = AiTestState::Failed;
-            if (reason == "connect_failed")
-                ai_test_message_ = "测试连接失败：网络不可达或 TLS 握手失败";
-            else if (reason == "unauthorized")
+            std::string lower;
+            lower.reserve(close_reason.size());
+            for (char c : close_reason)
+                lower.push_back(static_cast<char>((c >= 'A' && c <= 'Z') ? (c - 'A' + 'a') : c));
+            const bool auth_close =
+                close_code == 401 || close_code == 403 || close_code == 4001 || close_code == 4003 ||
+                lower.find("authentication") != std::string::npos ||
+                lower.find("unauthorized") != std::string::npos ||
+                lower.find("api key") != std::string::npos ||
+                lower.find("forbidden") != std::string::npos;
+            if (reason == "connect_failed") {
+                if (auth_close) {
+                    ai_test_message_ = "测试连接失败：鉴权失败（" +
+                                       (close_code > 0 ? std::to_string(close_code) + " " : "") +
+                                       (close_reason.empty() ? std::string("401/403")
+                                                             : close_reason) +
+                                       "），请检查 API Key";
+                } else if (close_code >= 4000 && !close_reason.empty()) {
+                    ai_test_message_ = "测试连接失败：服务端拒绝（" + std::to_string(close_code) +
+                                       "：" + close_reason + "）";
+                } else if (!close_reason.empty()) {
+                    ai_test_message_ = "测试连接失败：网络不可达或 TLS 握手失败（" + close_reason + "）";
+                } else {
+                    ai_test_message_ = "测试连接失败：网络不可达或 TLS 握手失败";
+                }
+            } else if (reason == "unauthorized")
                 ai_test_message_ = "测试连接失败：鉴权失败（401/403），请检查 API Key";
             else if (reason == "timeout")
                 ai_test_message_ = "测试连接失败：连接超时";
@@ -480,12 +527,17 @@ void AppController::emit_deployment_state() {
     b.app_version = info.version;
     b.runtime_release = "qt";
     b.runtime_revision = info.build;
-#if defined(__APPLE__)
-    b.platform = "darwin";
-#elif defined(_WIN32)
-    b.platform = "win32";
+#if defined(__aarch64__) || defined(__arm64__)
+    const char* machine_arch = "arm64";
 #else
-    b.platform = "linux";
+    const char* machine_arch = "x86_64";
+#endif
+#if defined(__APPLE__)
+    b.platform = std::string("darwin/") + machine_arch;
+#elif defined(_WIN32)
+    b.platform = std::string("win32/") + machine_arch;
+#else
+    b.platform = std::string("linux/") + machine_arch;
 #endif
     b.provider_api_available = ai_->config_valid(nullptr);
     b.settings_baseline = telemetry::default_settings_baseline(ai_agent_id());
@@ -763,7 +815,7 @@ void AppController::begin_ai_test() {
     cfg.api_key = key;
     cfg.sample_rate_to_server = settings_.get_int("ai.sample_rate_up", 16000);
     cfg.sample_rate_from_server = settings_.get_int("ai.sample_rate_down", 8000);
-    cfg.call_id = "ai-test-" + std::to_string(clock_.now_ms());
+    cfg.call_id = uuid_v4();
     cfg.caller_number = "test";
     cfg.timeout_to_human_sec = 0;
     cfg.ws_reconnect_max = 0;

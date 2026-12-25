@@ -21,4 +21,9 @@ std::string base64_decode(const std::string& text);
 std::vector<uint8_t> random_bytes(size_t n);
 std::string uuid_v4();
 
+// 内部通话 ID（c-xxxxxxxx）→ 平台可接受的稳定 UUID 字符串：
+// 已是 UUID 形式则原样（小写）；否则由 SHA-256 派生 v4 形式（同一输入恒定）。
+// 用于 X-SIP-Call-UUID 与遥测 call.record.call_id，保证两者严格一致。
+std::string stable_call_uuid(const std::string& internal_call_id);
+
 }  // namespace calldesk

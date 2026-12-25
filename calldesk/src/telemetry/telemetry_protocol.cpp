@@ -192,12 +192,23 @@ Json build_heartbeat_body(const HeartbeatInput& in) {
     root["started_at"] = Json(iso8601_utc(in.started_at_ms));
     root["app_version"] = Json(in.app_version);
 
-    Json runtime = Json::object();
-    runtime["platform"] = Json(in.platform);
-    runtime["arch"] = Json(in.arch);
-    runtime["release"] = Json(in.runtime_release);
-    runtime["revision"] = Json(in.runtime_revision);
-    root["runtime"] = runtime;
+    // 真实 sip-relay 校验：runtime 仅接受 platform ∈ {linux, windows}，
+    // 且必须含 architecture 与 release_identity；其余平台（如 macOS darwin）
+    // 按参考实现的 runtime_identity() 语义上报 null（字段可选）。
+    if (in.platform == "linux" || in.platform == "windows") {
+        Json runtime = Json::object();
+        runtime["platform"] = Json(in.platform);
+        runtime["arch"] = Json(in.arch);
+        runtime["release"] = Json(in.runtime_release);
+        runtime["revision"] = Json(in.runtime_revision);
+        runtime["architecture"] = Json(in.arch);
+        std::string identity = "calldesk/" + in.runtime_release;
+        if (!in.runtime_revision.empty()) identity += "+" + in.runtime_revision;
+        runtime["release_identity"] = Json(identity);
+        root["runtime"] = runtime;
+    } else {
+        root["runtime"] = Json();
+    }
 
     Json sip = Json::object();
     sip["registered"] = Json(in.sip_registered);
@@ -297,7 +308,9 @@ Json build_transfer_payload(const CallRecord& r) {
 
 Json build_call_record_payload(const CallRecord& r, const std::string& agent_id) {
     Json p = Json::object();
-    p["call_id"] = Json(r.id);  // 内部通话 ID（= X-SIP-Call-UUID）
+    // 平台校验要求 UUID：把内部通话 ID（c-xxxxxxxx）映射为稳定 UUID，
+    // 与 AI 建连请求头 X-SIP-Call-UUID 使用同一映射（core/crypto.h stable_call_uuid）。
+    p["call_id"] = Json(stable_call_uuid(r.id));
     p["agent_id"] = agent_id.empty() ? Json() : Json(rules::normalize_uuid(agent_id));
     p["sip_call_id"] = null_or_str(r.call_id);
     p["caller"] = Json(r.number);
@@ -319,11 +332,25 @@ Json build_call_record_payload(const CallRecord& r, const std::string& agent_id)
                           : Json();
 
     p["outcome"] = Json(r.outcome);
-    p["end_reason"] = null_or_str(r.end_reason);
+    // 真实 sip-relay 校验 end_reason 必须为枚举值（不接受 null）；本地呼出/拒接未记录时按 outcome 兜底
+    std::string wire_end_reason = r.end_reason;
+    if (wire_end_reason.empty()) {
+        if (r.outcome == "completed" || r.outcome == "transferred") {
+            wire_end_reason = "caller_hangup";
+        } else if (r.outcome == "rejected") {
+            wire_end_reason = "busy";
+        } else if (r.outcome == "interrupted") {
+            wire_end_reason = "shutdown";
+        } else {
+            wire_end_reason = "error";
+        }
+    }
+    p["end_reason"] = Json(wire_end_reason);
     p["sip_final_status"] = Json(r.sip_final_status);
     p["failure_stage"] = null_or_str(r.failure_stage);
     p["error_class"] = null_or_str(r.error_class);
-    p["in_business_hours"] = r.in_business_hours >= 0 ? Json(r.in_business_hours != 0) : Json();
+    // 真实 sip-relay 校验 in_business_hours 必须为 bool（不接受 null）；未知按 false
+    p["in_business_hours"] = Json(r.in_business_hours > 0);
     p["config_version"] = r.config_version >= 0 ? Json(r.config_version) : Json();
     p["backend_connect_ms"] = r.backend_connect_ms >= 0 ? Json(r.backend_connect_ms) : Json();
     p["first_audio_ms"] = r.first_audio_ms >= 0 ? Json(r.first_audio_ms) : Json();
@@ -385,6 +412,9 @@ Json relay_baseline(int heartbeat_interval_sec, int report_interval_sec, bool re
 Json build_deployment_state_payload(const DeploymentBaseline& b) {
     Json p = Json::object();
     p["app_version"] = Json(b.app_version);
+    // 真实 sip-relay 的 deployment.state 载荷要求 python 字段（字符串，运行时标识）；
+    // Qt 客户端无 Python，写 qt 运行时版本；保留 runtime 兼容旧字段。
+    p["python"] = Json("qt6");
     p["runtime"] = Json(b.runtime_release + "+" + b.runtime_revision);
     p["platform"] = Json(b.platform);
     p["provider_api_available"] = Json(b.provider_api_available);

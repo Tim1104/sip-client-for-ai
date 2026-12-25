@@ -214,7 +214,7 @@ TEST(telemetry_heartbeat_events_and_responses) {
     in.sent_at_ms = 1766628000000LL;
     in.started_at_ms = 1766626800000LL;
     in.app_version = "1.0.0";
-    in.platform = "darwin";
+    in.platform = "linux";
     in.arch = "arm64";
     in.runtime_release = "1.1.0";
     in.runtime_revision = "rev1";
@@ -228,7 +228,16 @@ TEST(telemetry_heartbeat_events_and_responses) {
     const Json hb = build_heartbeat_body(in);
     CHECK_EQ(hb.at("instance_id").str(), in.instance_id);
     CHECK_EQ(hb.at("sent_at").str(), iso8601_utc(1766628000000LL));
-    CHECK_EQ(hb.at("runtime").at("platform").str(), std::string("darwin"));
+    CHECK_EQ(hb.at("runtime").at("platform").str(), std::string("linux"));
+    CHECK_EQ(hb.at("runtime").at("arch").str(), std::string("arm64"));
+    CHECK_EQ(hb.at("runtime").at("architecture").str(), std::string("arm64"));
+    CHECK_EQ(hb.at("runtime").at("release_identity").str(), std::string("calldesk/1.1.0+rev1"));
+    // macOS：真实 relay 只接受 linux/windows，runtime 上报 null（参考实现 runtime_identity 语义）
+    {
+        HeartbeatInput mac = in;
+        mac.platform = "darwin";
+        CHECK(build_heartbeat_body(mac).at("runtime").is_null());
+    }
     CHECK_EQ(hb.at("sip").at("registered").as_bool(true), true);
     CHECK_EQ(hb.at("outbox").at("pending").as_int(), 3);
     CHECK_EQ(hb.at("outbox").at("last_error").str(), std::string("network"));
@@ -289,7 +298,12 @@ TEST(telemetry_call_record_and_deployment_payload) {
     r.ai_responses = 3;
     r.interruptions = 1;
     const Json p = build_call_record_payload(r, "4DD560C2-DACB-4F62-9009-545EA2E63984");
-    CHECK_EQ(p.at("call_id").str(), std::string("c-9f3a2e71"));
+    CHECK_EQ(p.at("call_id").str(), stable_call_uuid("c-9f3a2e71"));
+    CHECK_EQ(p.at("call_id").str().size(), static_cast<size_t>(36));
+    CHECK_EQ(stable_call_uuid("c-9f3a2e71"), stable_call_uuid("c-9f3a2e71"));
+    CHECK(stable_call_uuid("c-9f3a2e71") != stable_call_uuid("c-9f3a2e72"));
+    CHECK_EQ(stable_call_uuid("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"),
+             std::string("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"));
     CHECK_EQ(p.at("agent_id").str(), std::string("4dd560c2-dacb-4f62-9009-545ea2e63984"));
     CHECK_EQ(p.at("caller").str(), std::string("13800135621"));
     CHECK_EQ(p.at("caller_kind").str(), std::string("room_number"));
@@ -326,7 +340,9 @@ TEST(telemetry_call_record_and_deployment_payload) {
     CHECK(mp.at("answered_at").is_null());
     CHECK(mp.at("ended_at").is_null());
     CHECK(mp.at("setup_ms").is_null());
-    CHECK(mp.at("end_reason").is_null());
+    // 遥测入参：服务端要求 end_reason 为枚举、in_business_hours 为 bool
+    CHECK_EQ(mp.at("end_reason").str(), std::string("busy"));
+    CHECK_EQ(mp.at("in_business_hours").as_bool(), false);
     CHECK_EQ(mp.at("caller_kind").str(), std::string("external"));
 
     // deployment.state 基线：19 + 3 键
@@ -342,6 +358,7 @@ TEST(telemetry_call_record_and_deployment_payload) {
     CHECK_EQ(b.settings_baseline.at("pipecat_agent_id").str(),
              std::string("4dd560c2-dacb-4f62-9009-545ea2e63984"));
     const Json dp = build_deployment_state_payload(b);
+    CHECK_EQ(dp.at("python").str(), std::string("qt6"));
     CHECK_EQ(dp.at("baseline").at("settings").size(), static_cast<size_t>(19));
     CHECK_EQ(dp.at("baseline").at("relay").size(), static_cast<size_t>(3));
     const std::string h1 = deployment_state_hash(dp);

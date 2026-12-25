@@ -10,7 +10,8 @@ ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 OUT="$ROOT/third_party/pjsip"
 WORK="$ROOT/third_party/.pjsip-src"
 TARBALL="pjproject-${VERSION}.tar.bz2"
-URL="https://github.com/pjsip/pjproject/archive/refs/tags/${VERSION}.tar.gz"
+# 直接走 codeload（GitHub archive 302 在某些代理下会挂起）；文件名沿用 .tar.bz2 以兼容旧缓存
+URL="https://codeload.github.com/pjsip/pjproject/tar.gz/refs/tags/${VERSION}"
 
 if [ -f "$OUT/lib/libpjproject.a" ] || [ -f "$OUT/lib/libpjproject.dylib" ] || [ -f "$OUT/lib/libpjproject.so" ]; then
     echo "PJSIP 已安装在 $OUT（如需重建请先删除该目录）"
@@ -32,7 +33,16 @@ SRC="$WORK/pjproject-${VERSION}"
 cd "$SRC"
 
 # 开启 TLS（OpenSSL）与视频关闭；静态库便于三平台打包
+SSL_ARG=""
+if [ -n "${OPENSSL_ROOT:-}" ] && [ -d "${OPENSSL_ROOT}/include" ]; then
+    SSL_ARG="--with-ssl=${OPENSSL_ROOT}"
+elif [ -d /opt/homebrew/opt/openssl@3/include ]; then
+    SSL_ARG="--with-ssl=/opt/homebrew/opt/openssl@3"
+elif [ -d /usr/local/opt/openssl@3/include ]; then
+    SSL_ARG="--with-ssl=/usr/local/opt/openssl@3"
+fi
 ./configure --prefix="$OUT" \
+    ${SSL_ARG} \
     --disable-video \
     --disable-sdl \
     --disable-ffmpeg \

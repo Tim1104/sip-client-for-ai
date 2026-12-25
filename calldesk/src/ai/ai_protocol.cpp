@@ -327,7 +327,8 @@ Json rtvi_client_ready() {
     Json data = Json::object();
     data["version"] = "1.1.0";
     data["about"] = about;
-    return make_rtvi("client-ready", "", data);
+    // 服务端 RTVI Message 模型要求 id 必填；空 id 会被判为无效消息并忽略 client-ready
+    return make_rtvi("client-ready", uuid_v4(), data);
 }
 
 Json rtvi_send_text(const std::string& id, const std::string& content, bool run_immediately,

@@ -174,6 +174,8 @@ TEST(ai_rtvi_and_client_tools) {
     Json cr = rtvi_client_ready();
     CHECK_EQ(cr.at("label").str(), std::string("rtvi-ai"));
     CHECK_EQ(cr.at("type").str(), std::string("client-ready"));
+    // 真实 Pipecat RTVI 服务端要求每条消息带唯一 id（client-ready 也必须带）
+    CHECK(!cr.at("id").str().empty());
     CHECK_EQ(cr.at("data").at("version").str(), std::string("1.1.0"));
     CHECK(!cr.at("data").at("about").at("library").str().empty());
 

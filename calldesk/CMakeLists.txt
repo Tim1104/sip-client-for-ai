@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.24)
 project(calldesk VERSION 0.1.0 LANGUAGES CXX)
 
+# 自定义 Find 模块（FindPJSIP）
+list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
+
 # CallDesk AI — 开源 AI 呼叫中心桌面客户端（GPL-3.0-or-later）
 # 规范：../aicall-ui/PRD.md；开工说明：../KICKOFF.md
 
@@ -82,7 +85,15 @@ if(CALLDESK_WITH_PJSIP)
       target_sources(calldesk_core PRIVATE src/sip/pjsip_engine.cpp)
       target_include_directories(calldesk_core PRIVATE ${PJSIP_INCLUDE_DIRS})
       target_link_libraries(calldesk_core PUBLIC ${PJSIP_LIBRARIES})
-      target_compile_definitions(calldesk_core PUBLIC CALLDESK_HAVE_PJSIP=1)
+      target_compile_definitions(calldesk_core PUBLIC CALLDESK_HAVE_PJSIP=1 PJ_AUTOCONF=1)
+      # 与 scripts/build_pjsip.sh 生成的 libpjproject.pc 一致的字节序定义（pj/config.h 必需）
+      include(TestBigEndian)
+      test_big_endian(CALLDESK_IS_BIG_ENDIAN)
+      if(CALLDESK_IS_BIG_ENDIAN)
+        target_compile_definitions(calldesk_core PUBLIC PJ_IS_BIG_ENDIAN=1 PJ_IS_LITTLE_ENDIAN=0)
+      else()
+        target_compile_definitions(calldesk_core PUBLIC PJ_IS_BIG_ENDIAN=0 PJ_IS_LITTLE_ENDIAN=1)
+      endif()
     else()
       message(STATUS "src/sip/pjsip_engine.cpp not present yet — using MockSipEngine")
     endif()

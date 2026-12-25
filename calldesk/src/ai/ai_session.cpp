@@ -59,6 +59,7 @@ bool AiSession::open(std::string* error) {
     reconnect_attempts_ = 0;
     reconnect_at_ms_ = 0;
     last_close_code_ = 0;
+    last_close_reason_.clear();
     bot_speaking_ = false;
     bot_generating_ = false;
     bot_tts_ = false;
@@ -296,7 +297,20 @@ void AiSession::handle_rtvi(const RtviMessage& msg) {
     } else if (type == "error") {
         const bool fatal = msg.data.at("fatal").as_bool(false);
         if (fatal) {
-            if (listener_) listener_->on_ai_failed("fatal_error");
+            const std::string detail = msg.data.at("error").str();
+            std::string lower = detail;
+            for (char& c : lower) {
+                if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+            }
+            const bool auth_failure =
+                lower.find("authentication") != std::string::npos ||
+                lower.find("unauthorized") != std::string::npos ||
+                lower.find("api key") != std::string::npos ||
+                lower.find("forbidden") != std::string::npos ||
+                lower.find("401") != std::string::npos ||
+                lower.find("403") != std::string::npos;
+            if (!detail.empty()) log("AI 服务端错误: " + detail);
+            if (listener_) listener_->on_ai_failed(auth_failure ? "unauthorized" : "fatal_error");
         }
     } else if (type == "llm-function-call") {
         ToolCall call;
@@ -350,6 +364,7 @@ void AiSession::on_transport_binary(const std::vector<uint8_t>& data) {
 
 void AiSession::on_transport_closed(int code, const std::string& reason) {
     last_close_code_ = code;
+    last_close_reason_ = reason;
     log("AI 传输关闭 code=" + std::to_string(code) + " reason=" + reason);
     if (state_ == AiSessionState::Idle || state_ == AiSessionState::Closed) return;
     in_flight_ = false;

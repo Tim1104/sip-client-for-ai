@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ai/ai_controller.h"
 
+#include "core/crypto.h"
+
 #include <algorithm>
 #include <cctype>
 
@@ -152,7 +154,7 @@ bool AiController::ensure_session(const CallSnapshot& snap, std::string* error) 
     cfg.api_key = api_key();
     cfg.sample_rate_to_server = settings_.get_int("ai.sample_rate_up", 16000);
     cfg.sample_rate_from_server = settings_.get_int("ai.sample_rate_down", 8000);
-    cfg.call_id = snap.call_id;
+    cfg.call_id = stable_call_uuid(snap.call_id);  // X-SIP-Call-UUID 与遥测 call.record.call_id 一致
     cfg.caller_number = snap.number;
     if (snap.direction == "in") cfg.room_number = room_number_for_caller(snap.number);
     timeout_to_human_sec_ = 0;
