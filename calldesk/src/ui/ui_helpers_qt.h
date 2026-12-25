@@ -12,8 +12,14 @@
 #include <utility>
 #include <vector>
 
+#include "core/json.h"
+
 class QLabel;
 class QWidget;
+
+namespace calldesk {
+class AppController;
+}
 
 namespace calldesk::ui {
 
@@ -61,5 +67,8 @@ void set_visible(QWidget* w, bool on);
 
 // 轻量 ZIP（仅 stored 方式，UTF-8 文件名）用于诊断包等导出
 bool write_zip(const QString& path, const QList<QPair<QString, QByteArray>>& entries, QString* error = nullptr);
+
+// 诊断包 sysinfo.json 内容（PRD 7.7.3）：OS/内核/架构/内存/磁盘/网卡（IP 脱敏）/音频设备
+calldesk::Json collect_sysinfo(calldesk::AppController& ctrl);
 
 }  // namespace calldesk::ui

@@ -15,6 +15,7 @@
 #include "calls/call_manager.h"
 #include "contacts/contact_repository.h"
 #include "core/time_util.h"
+#include "diagnostics/diag_bundle.h"
 #include "diagnostics/diag_log.h"
 #include "diagnostics/sip_pcap.h"
 #include "mail/mail_service.h"
@@ -104,6 +105,19 @@ public:
     bool start_attended_transfer(const std::string& target, std::string* error = nullptr);
     bool complete_attended_transfer(std::string* error = nullptr);
     bool cancel_attended_transfer(std::string* error = nullptr);
+    // 通话中 DTMF 按键（RFC 2833 优先，回退 SIP INFO）：仅接通态可发送
+    bool send_dtmf(const std::string& digits);
+    // 音频设备（PRD 6.10.1）：枚举当前 SIP 引擎设备；按 settings.audio 应用选择
+    std::vector<sip::SipAudioDevice> audio_devices() const { return sip_engine_->audio_devices(); }
+    void apply_audio_settings();
+    bool start_audio_test(int duration_ms) { return sip_engine_->start_audio_test(duration_ms); }
+    sip::SipAudioTestResult audio_test_result() const { return sip_engine_->audio_test_result(); }
+    // 实时电平（0..1）：声波条由麦克风/远端/AI 播报电平驱动
+    media::AudioLevels audio_levels() const { return audio_bridge_.levels(); }
+    // 诊断包（PRD 7.7.3）：解析后的日志目录；导出时由控制器补齐目录/版本/配置快照/实时日志缓冲
+    std::string diag_dir() const;
+    std::string diag_pcap_dir() const;
+    diagnostics::BundleResult export_diag_bundle(diagnostics::BundleRequest req);
     // 线路：保存配置并重新注册 / 删除 / 设为默认 / 测试连接
     bool save_account(sip::Account& acc, const std::string& password, std::string* error = nullptr);
     bool remove_account(const std::string& id, std::string* error = nullptr);

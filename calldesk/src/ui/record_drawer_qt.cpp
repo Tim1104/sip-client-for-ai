@@ -339,26 +339,31 @@ RecordDrawer::RecordDrawer(AppController* ctrl, UiHost* host, QWidget* parent)
             host_->toast(QStringLiteral("该通话暂无转写内容"), true);
             return;
         }
-        const QString target = QFileDialog::getSaveFileName(
-            this, QStringLiteral("导出转写"), QDir::homePath() + QStringLiteral("/转写-") + record_id_ + QStringLiteral(".txt"),
-            QStringLiteral("文本文件 (*.txt)"));
+        const QString base = QDir::homePath() + QStringLiteral("/转写-") + record_id_;
+        QString selected_filter;
+        QString target = QFileDialog::getSaveFileName(
+            this, QStringLiteral("导出转写"), base + QStringLiteral(".txt"),
+            QStringLiteral("文本文件 (*.txt);;SRT 字幕 (*.srt)"), &selected_filter);
         if (target.isEmpty()) return;
+        const bool srt_filter = selected_filter.contains(QStringLiteral("*.srt"));
+        bool srt = target.endsWith(QStringLiteral(".srt"), Qt::CaseInsensitive);
+        if (srt_filter && !srt && !target.endsWith(QStringLiteral(".txt"), Qt::CaseInsensitive)) {
+            target += QStringLiteral(".srt");
+            srt = true;
+        }
+        const bool mask = ctrl_->settings().get_bool("recording.mask_sensitive", true);
+        const std::string out =
+            srt ? format_transcript_srt(tr, mask)
+                : format_transcript_txt(tr, "通话记录 " + ss(record_id_) + " 转写", mask);
         QFile f(target);
-        if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        if (!f.open(QIODevice::WriteOnly)) {
             host_->toast(QStringLiteral("导出失败：%1").arg(f.errorString()), true);
             return;
         }
-        const bool mask = ctrl_->settings().get_bool("recording.mask_sensitive", true);
-        QString out = QStringLiteral("通话记录 %1 转写\n\n").arg(record_id_);
-        for (const auto& s : tr.segments) {
-            const std::string raw = mask ? mask_sensitive_text(s.text) : s.text;
-            const QString who = s.speaker == "ai" ? QStringLiteral("AI")
-                                : (s.speaker == "agent" ? QStringLiteral("人工") : QStringLiteral("客户"));
-            out += QStringLiteral("[%1] %2：%3\n").arg(ts_mmss(s.t), who, qs(raw));
-        }
-        f.write(out.toUtf8());
+        f.write(QByteArray::fromStdString(out));
         f.close();
-        host_->toast(QStringLiteral("转写文本已导出为 TXT：%1").arg(target));
+        host_->toast(srt ? QStringLiteral("转写字幕已导出为 SRT：%1").arg(target)
+                         : QStringLiteral("转写文本已导出为 TXT：%1").arg(target));
     });
 
     connect(btn_diag_, &QPushButton::clicked, this, [this]() {
@@ -371,52 +376,33 @@ RecordDrawer::RecordDrawer(AppController* ctrl, UiHost* host, QWidget* parent)
         CallRecord rec;
         if (!ctrl_->records().get(ss(record_id_), rec)) return;
         const int64_t now = QDateTime::currentMSecsSinceEpoch();
-        const int64_t from = (rec.started_at > 30000 ? rec.started_at - 30000 : 0);
-        const int64_t to = (rec.ended_at > 0 ? rec.ended_at : now) + 120000;
-        QString dir = qs(cfg.dir);
-        if (dir.isEmpty() || dir == QStringLiteral("logs")) dir = qs(ctrl_->paths().logs_dir);
-        QDir().mkpath(dir);
-        const CivilTime ct = civil_from_ms_local(now);
-        const QString stamp = QStringLiteral("%1%2%3-%4%5%6")
-                                  .arg(ct.year, 4, 10, QLatin1Char('0'))
-                                  .arg(ct.month, 2, 10, QLatin1Char('0'))
-                                  .arg(ct.day, 2, 10, QLatin1Char('0'))
-                                  .arg(ct.hour, 2, 10, QLatin1Char('0'))
-                                  .arg(ct.minute, 2, 10, QLatin1Char('0'))
-                                  .arg(ct.second, 2, 10, QLatin1Char('0'));
-        const QString path = dir + QStringLiteral("/diag-") + stamp + QStringLiteral(".zip");
-        QByteArray log_text;
-        int lines = 0;
-        for (const auto& e : ctrl_->diag().recent_entries(2000)) {
-            if (e.ts_ms < from || e.ts_ms > to) continue;
-            log_text += fmt_clock_ms(e.ts_ms).toUtf8() + " | " + diagnostics::level_name(e.level) + " | " +
-                        qs(e.module).toUpper().toUtf8() + " | " + qs(e.message).toUtf8() + "\n";
-            ++lines;
-        }
-        const QString meta = QStringLiteral("{\"call_id\":\"%1\",\"record_id\":\"%2\",\"number\":\"%3\","
-                                            "\"started_at\":%4,\"ended_at\":%5,\"lines\":%6}\n")
-                                 .arg(esc_html(qs(rec.call_id)), esc_html(qs(rec.id)), esc_html(qs(rec.number)))
-                                 .arg(rec.started_at)
-                                 .arg(rec.ended_at)
-                                 .arg(lines);
+        diagnostics::BundleRequest req;
+        req.reason = "call";
+        req.single_call = true;
+        req.now_ms = now;
+        req.from_ms = (rec.started_at > 30000 ? rec.started_at - 30000 : 0);
+        req.to_ms = (rec.ended_at > 0 ? rec.ended_at : now) + 120000;
+        req.call_id = rec.call_id;
+        req.record_id = rec.id;
+        req.number = rec.number;
+        req.sysinfo = collect_sysinfo(*ctrl_);
+        const bool mask = ctrl_->settings().get_bool("recording.mask_sensitive", true);
         Transcript tr;
-        QString tr_text;
         if (ctrl_->transcripts().load_by_call_record(rec.id, tr)) {
-            for (const auto& s : tr.segments)
-                tr_text += QStringLiteral("[%1] %2：%3\n").arg(ts_mmss(s.t), qs(s.speaker), qs(s.text));
+            req.transcript_text = format_transcript_txt(tr, "通话记录 " + rec.id + " 转写", mask);
+            req.transcript_segments = static_cast<int>(tr.segments.size());
         }
-        QList<QPair<QString, QByteArray>> entries;
-        entries.append(qMakePair(QStringLiteral("meta.json"), meta.toUtf8()));
-        entries.append(qMakePair(QStringLiteral("call.log"), log_text));
-        entries.append(qMakePair(QStringLiteral("transcript.txt"), tr_text.toUtf8()));
-        QString err;
-        if (write_zip(path, entries, &err)) {
-            host_->toast(QStringLiteral("已导出该通通话诊断日志：diag-%1.zip（SIP 报文 0 条、调试日志 %2 行、转写 %3 段）")
-                             .arg(stamp)
-                             .arg(lines)
-                             .arg(tr.segments.size()));
+        const diagnostics::BundleResult res = ctrl_->export_diag_bundle(req);
+        if (res.ok) {
+            host_->toast(QStringLiteral("已导出该通通话诊断日志：%1（SIP 报文 %2 条 · AI 通讯 %3 条 · 转写 %4 段）")
+                             .arg(qs(res.zip_name))
+                             .arg(res.pcap_packets)
+                             .arg(res.ai_events)
+                             .arg(req.transcript_segments));
         } else {
-            host_->toast(QStringLiteral("导出诊断日志失败：%1").arg(err), true);
+            host_->toast(QStringLiteral("导出诊断日志失败：%1")
+                             .arg(res.error.empty() ? QStringLiteral("写入文件失败") : qs(res.error)),
+                         true);
         }
     });
 

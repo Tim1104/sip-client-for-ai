@@ -4,6 +4,7 @@
 // 需要 Qt 6；未安装 Qt 时 CMake 跳过本目标（core + 测试仍可构建）。
 #include <QApplication>
 #include <QCoreApplication>
+#include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFont>
@@ -39,6 +40,7 @@
 #include "ui/main_window_qt.h"
 #include "ui/net_proxy_qt.h"
 #include "ui/qt_ai_transport_qt.h"
+#include "ui/qt_smtp_sender_qt.h"
 #include "ui/relay_http_qt.h"
 #include "ui/ui_kit_qt.h"
 
@@ -297,12 +299,13 @@ int main(int argc, char** argv) {
     paths.recordings_dir = rec_dir;
     paths.logs_dir = log_dir;
 
-    calldesk::AppDeps deps;  // 邮件/AI 仍为 Mock/脚本化，遥测使用真实 HTTPS（可用 CALLDESK_OFFLINE=1 回退离线桩）
+    calldesk::AppDeps deps;  // 遥测 / AI / 邮件使用真实传输（可用 CALLDESK_OFFLINE=1 回退离线桩/Mock）
     if (qEnvironmentVariable("CALLDESK_OFFLINE") != QLatin1String("1")) {
         deps.relay_http = std::make_unique<calldesk::QtRelayHttp>();
         deps.ai_transport_factory = []() -> std::unique_ptr<calldesk::ai::IAiTransport> {
             return std::make_unique<calldesk::QtAiTransport>();
         };
+        deps.mail_sender = std::make_unique<calldesk::QtSmtpSender>();
     }
     const bool demo_seed =
         qEnvironmentVariable("CALLDESK_DEMO") != QLatin1String("0") && apply_env_path.isEmpty();
@@ -323,6 +326,41 @@ int main(int argc, char** argv) {
         if (!ok) std::fprintf(stderr, "配置导入失败：%s\n", import_err.c_str());
         ctrl.shutdown();
         return ok ? 0 : 1;
+    }
+
+    // 联调自检：CALLDESK_SMTP_SELFTEST=host:port:mode（ssl|starttls|plain）用真实 SMTP 传输发测试邮件；
+    // 可选 CALLDESK_SMTP_TO / CALLDESK_SMTP_FROM / CALLDESK_SMTP_PASS（本地模拟服务器联调）。
+    const QString smtp_selftest = qEnvironmentVariable("CALLDESK_SMTP_SELFTEST").trimmed();
+    if (!smtp_selftest.isEmpty()) {
+        const QStringList parts = smtp_selftest.split(QLatin1Char(':'));
+        const QString host = parts.value(0);
+        const int port = parts.value(1).toInt();
+        const QString mode = parts.value(2).isEmpty() ? QStringLiteral("plain") : parts.value(2);
+        if (host.isEmpty() || port <= 0) {
+            std::fprintf(stderr, "SMTP_SELFTEST 参数应为 host:port:mode\n");
+            ctrl.shutdown();
+            return 2;
+        }
+        auto& s = ctrl.settings();
+        s.set("mail.enabled", calldesk::Json(true));
+        s.set("mail.smtp_host", calldesk::Json(host.toStdString()));
+        s.set("mail.smtp_port", calldesk::Json(port));
+        s.set("mail.smtp_tls", calldesk::Json(mode.toStdString()));
+        const QString to = qEnvironmentVariable("CALLDESK_SMTP_TO", QStringLiteral("test@example.com"));
+        const QString from = qEnvironmentVariable("CALLDESK_SMTP_FROM", QStringLiteral("calldesk@example.com"));
+        s.set("mail.to", calldesk::Json(to.toStdString()));
+        s.set("mail.from", calldesk::Json(from.toStdString()));
+        const QString pw = qEnvironmentVariable("CALLDESK_SMTP_PASS", QStringLiteral("secret"));
+        ctrl.keychain().set(
+            calldesk::keychain_key_from_ref(s.get_string("mail.pass_ref", "keychain://mail.smtp.pass")),
+            pw.toStdString());
+        const auto r = ctrl.mail().send_test_mail(QStringLiteral("自检节点").toStdString(),
+                                                  QStringLiteral("已注册").toStdString(),
+                                                  QDateTime::currentMSecsSinceEpoch());
+        std::printf("SMTP_SELFTEST ok=%d code=%s text=%s\n", r.ok ? 1 : 0,
+                    r.error_code.c_str(), r.error_text.c_str());
+        ctrl.shutdown();
+        return r.ok ? 0 : 1;
     }
 
     // 联调自检：CALLDESK_SIP_SELFTEST=reg 验证真实 PJSIP 注册与连接测试；

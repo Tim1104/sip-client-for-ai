@@ -14,6 +14,16 @@
 
 namespace calldesk::media {
 
+// 实时电平（0..1）：满幅 1 kHz 正弦 RMS≈23170 记作 1.0；用于通话页声波条驱动（PRD 6.2）
+struct AudioLevels {
+    float microphone = 0.0f;  // 本地麦克风（输入电平）
+    float remote = 0.0f;      // 远端客户
+    float ai = 0.0f;          // AI 播报下行
+};
+
+// 单路 PCM RMS 电平（0..1）
+float pcm_rms_level(const int16_t* pcm, size_t n);
+
 struct AudioBridgeConfig {
     int call_rate = 16000;    // SIP 会议桥 / 录音采样率（单声道）
     int ai_up_rate = 16000;   // 客户 → AI 上行采样率
@@ -57,6 +67,8 @@ public:
     int downlink_rate() const { return down_rate_; }
     // 已切出的 AI 上行 20 ms 帧总数（测试/自检观测）
     int uplink_frames_out() const { return uplink_frames_out_; }
+    // 最近一次输入块的电平（无新音频时保持上次值，界面侧自行衰减）
+    const AudioLevels& levels() const { return levels_; }
 
 private:
     void append_capture(const int16_t* pcm, size_t n);
@@ -78,6 +90,7 @@ private:
     int up_resampler_in_ = 16000;
     int down_resampler_in_ = 8000;
     int uplink_frames_out_ = 0;
+    AudioLevels levels_;
 };
 
 }  // namespace calldesk::media

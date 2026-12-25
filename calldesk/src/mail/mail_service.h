@@ -27,6 +27,11 @@ class IMailSender {
 public:
     virtual ~IMailSender() = default;
     virtual MailSendResult send(const MailMessage& msg) = 0;
+    // 真实 SMTP 传输在发送时读取配置与钥匙串（Mock 忽略）
+    virtual void attach(SettingsStore& settings, Keychain& keychain) {
+        (void)settings;
+        (void)keychain;
+    }
 };
 
 // 测试 / 演示用 Mock：记录已发送邮件，可注入连续失败
@@ -118,6 +123,7 @@ private:
     IMailSender& sender_;
     std::string app_version_;
     bool test_busy_ = false;
+    bool processing_ = false;  // 防止同步发送期间的嵌套事件循环重入 tick/测试发送
 };
 
 }  // namespace calldesk::mail

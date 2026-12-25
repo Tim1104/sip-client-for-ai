@@ -207,8 +207,73 @@ void MockSipEngine::process_account(MockAccount& ma) {
 void MockSipEngine::tick(int64_t now_ms) {
     if (now_ms < now_ms_) now_ms = now_ms_;
     now_ms_ = now_ms;
+    if (audio_test_state_ == AudioTestState::Running && now_ms_ >= audio_test_end_ms_) {
+        audio_test_state_ = AudioTestState::Done;
+        audio_test_level_ = 412;  // 模拟回环测得电平（约 41%）
+        audio_test_output_ = true;
+    }
     process_events(now_ms_);
     for (auto& kv : accounts_) process_account(kv.second);
+}
+
+bool MockSipEngine::send_dtmf(const std::string& call_id, const std::string& digits) {
+    const CallInfo* c = find_call(call_id);
+    if (!c || c->state != CallState::Connected) return false;
+    if (!is_valid_dtmf_digits(digits)) return false;
+    dtmf_log_.emplace_back(call_id, normalize_dtmf_digits(digits));
+    return true;
+}
+
+std::vector<SipAudioDevice> MockSipEngine::audio_devices() const {
+    return {
+        SipAudioDevice{"default", "系统默认设备", true, true, true},
+        SipAudioDevice{"0", "内置麦克风（模拟）", true, false, false},
+        SipAudioDevice{"1", "内置扬声器（模拟）", false, true, false},
+        SipAudioDevice{"2", "USB 耳机（模拟）", true, true, false},
+    };
+}
+
+bool MockSipEngine::apply_audio_devices(const std::string& input_id, const std::string& output_id,
+                                        std::string* error) {
+    const auto devs = audio_devices();
+    auto valid = [&devs](const std::string& id, bool want_input) {
+        if (id.empty() || id == "default") return true;
+        for (const auto& d : devs) {
+            if (d.id == id && (want_input ? d.has_input : d.has_output)) return true;
+        }
+        return false;
+    };
+    if (!valid(input_id, true)) {
+        if (error) *error = "输入设备不存在或不支持采集";
+        return false;
+    }
+    if (!valid(output_id, false)) {
+        if (error) *error = "输出设备不存在或不支持播放";
+        return false;
+    }
+    audio_input_ = input_id.empty() ? "default" : input_id;
+    audio_output_ = output_id.empty() ? "default" : output_id;
+    return true;
+}
+
+bool MockSipEngine::start_audio_test(int duration_ms) {
+    if (audio_test_state_ == AudioTestState::Running) return false;
+    if (duration_ms <= 0) duration_ms = 3000;
+    audio_test_state_ = AudioTestState::Running;
+    audio_test_end_ms_ = now_ms_ + duration_ms;
+    audio_test_level_ = -1;
+    audio_test_output_ = true;
+    audio_test_error_.clear();
+    return true;
+}
+
+SipAudioTestResult MockSipEngine::audio_test_result() const {
+    SipAudioTestResult r;
+    r.state = audio_test_state_;
+    r.input_level_permille = audio_test_level_;
+    r.output_played = audio_test_output_;
+    r.error = audio_test_error_;
+    return r;
 }
 
 void MockSipEngine::schedule(int64_t due_ms, ScheduledEvent::Kind kind,

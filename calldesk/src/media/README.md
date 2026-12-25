@@ -15,7 +15,10 @@
   - 录音双声道：左 = 本地麦 tap + AI 播报（饱和混合），右 = 远端客户 tap，以远端缓冲为时钟成对输出；
   - AI 上行：仅客户音频，重采样到 `ai.sample_rate_up` 后按 `ai.frame_ms`（20/40 ms）切帧（PCM16LE）；
   - AI 下行：TTS 重采样到通话采样率（16 kHz 会议桥时钟），同时供引擎注入远端与混入录音左声道；
-  - `flush_ai()`（打断）清空待播与录音侧 AI 缓冲；`discard_pending()`（保持/转接）丢弃 tap 缓冲避免恢复突发。
+  - `flush_ai()`（打断）清空待播与录音侧 AI 缓冲；`discard_pending()`（保持/转接）丢弃 tap 缓冲避免恢复突发；
+  - 实时电平 `AudioLevels{microphone, remote, ai}`：`pcm_rms_level()`（RMS/23170 截到 1.0），三路分别由
+    `on_capture / on_remote / on_ai_downlink` 更新，`flush_ai()` 清 AI、`reset()` 清全部；通话页声波条据此驱动
+    （40 ms 刷新、快攻慢放，未接通/保持归零）。
 
 > 引擎音频契约见 `sip/sip_engine.h` 的 `SipAudioListener` 与 `ISipEngine::push_remote_audio / flush_remote_audio /
 > set_uplink_suppressed`；保持期间录音由 `AppController::pump_audio()` 按墙钟补静音保持时间轴（Q10/Q11）。

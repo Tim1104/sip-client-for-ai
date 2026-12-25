@@ -88,6 +88,12 @@ public:
     bool push_remote_audio(const std::string& call_id, const int16_t* pcm, size_t samples) override;
     void flush_remote_audio(const std::string& call_id) override;
     void set_uplink_suppressed(const std::string& call_id, bool suppressed) override;
+    bool send_dtmf(const std::string& call_id, const std::string& digits) override;
+    std::vector<SipAudioDevice> audio_devices() const override;
+    bool apply_audio_devices(const std::string& input_id, const std::string& output_id,
+                             std::string* error = nullptr) override;
+    bool start_audio_test(int duration_ms) override;
+    SipAudioTestResult audio_test_result() const override;
 
     // ---- 测试 / 演示控制 ----
     MockSipConfig& config() { return config_; }
@@ -107,6 +113,9 @@ public:
     int injected_audio_calls() const { return injected_audio_calls_; }
     int flush_remote_audio_count() const { return flush_remote_count_; }
     bool uplink_suppressed() const { return uplink_suppressed_; }
+    const std::vector<std::pair<std::string, std::string>>& sent_dtmf() const { return dtmf_log_; }
+    const std::string& selected_input_device() const { return audio_input_; }
+    const std::string& selected_output_device() const { return audio_output_; }
     const std::vector<RegisterLogEntry>& register_log() const { return register_log_; }
     RouteInfo route_for_test(const std::string& account_id) const;
     const RouteInfo& last_dial_route() const { return last_dial_route_; }
@@ -161,6 +170,14 @@ private:
     int injected_audio_calls_ = 0;
     int flush_remote_count_ = 0;
     bool uplink_suppressed_ = false;
+    std::vector<std::pair<std::string, std::string>> dtmf_log_;  // (call_id, digits)
+    std::string audio_input_ = "default";
+    std::string audio_output_ = "default";
+    AudioTestState audio_test_state_ = AudioTestState::Idle;
+    int64_t audio_test_end_ms_ = 0;
+    int audio_test_level_ = -1;
+    bool audio_test_output_ = false;
+    std::string audio_test_error_;
     int64_t now_ms_ = 0;
     std::map<std::string, MockAccount> accounts_;
     std::map<std::string, PendingRegResponse> pending_reg_;

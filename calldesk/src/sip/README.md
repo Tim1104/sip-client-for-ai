@@ -37,10 +37,19 @@ cmake -S . -B build -DCALLDESK_WITH_PJSIP=ON
   tap 帧经主线程 `tick()` 派发 `SipAudioListener`（`on_sip_capture_audio / on_sip_remote_audio`）。
 - 线程模型：pjsua 回调线程只投递事件队列，主线程在 `tick()` 排空并回调 `SipEventListener`；
   注册状态由注册回调直接写入（互斥锁 + 条件变量），`test_connection()` 阻塞等待 REGISTER 结果（≤8 s）。
-- 已知限制：DTMF 按键（RFC 2833 / SIP INFO）尚未对外暴露、会议桥音频电平表/设备热插拔待接入；
+- DTMF 与音频设备（PRD 6.2 / 6.10.1）：
+  - `ISipEngine::send_dtmf(call_id, digits)`：仅接通态；pjsua2 `Call::sendDtmf`（`RFC2833` 优先，失败回退
+    `dialDtmf` SIP INFO）；合法字符 `0-9*#A-D` 最多 32 位（`account_rules::is_valid_dtmf_digits / normalize_dtmf_digits`）。
+  - `ISipEngine::audio_devices()` 枚举（pjsua2 `enumDev2`，id=设备编号）；`apply_audio_devices(input, output)` 校验
+    设备存在与输入/输出能力后 `setCaptureDev/setPlaybackDev`（无音频时仅记录选择）；失败保持原选择。
+  - `start_audio_test(duration_ms)` / `audio_test_result()`：设备自检——创建 1 kHz 正弦 `ToneSourcePort` 接播放设备，
+    采集设备接 `TapSinkPort` 计算 RMS（满幅 23170 → 0..1000‰）得输入电平；运行中/无声卡/通话中拒绝重复启动。
+  - Mock 引擎同样实现以上契约供单测（`tests/test_audio.cpp`）。
+- 已知限制：会议桥音频电平表/设备热插拔待接入；
   STUN/ICE 使用 pjsua 默认配置；
   TLS 传输创建依赖 pjsua 内置 TLS（无客户端证书时按 pjproject 行为可能拒绝握手）；咨询转的 `xferReplaces`
   后立即挂断咨询腿，依赖对端 PBX 完成 Replaces 流程。
+- 真实 PBX 联调待办：DTMF 发送与音频设备枚举/自检需在真实声卡与 PBX 环境复测（当前仅 Mock 单测与编译验证）。
 - 联调环境变量：`CALLDESK_NET_DEBUG=1` 输出 `[sip]` 调试日志与 pjsua 详细日志；`CALLDESK_SIP_NO_AUDIO=1`
   禁用声卡（无声卡 CI/联调用）；`CALLDESK_FORCE_MOCK_SIP=1` 强制 Mock 引擎；
   `CALLDESK_SIP_SELFTEST=reg|<号码>` 启动应用后自动等待注册并做连接测试/呼出联调。

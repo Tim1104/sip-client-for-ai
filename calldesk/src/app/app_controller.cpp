@@ -108,6 +108,8 @@ AppController::AppController(AppPaths paths, AppDeps deps, bool demo_seed)
       pcap_(),
       demo_seed_(demo_seed) {
     ai_transport_factory_stored_ = deps.ai_transport_factory;
+    // 真实 SMTP 传输按需读取设置与钥匙串中的授权码（Mock 忽略）
+    mail_sender_->attach(settings_, *keychain_);
 
     // SIP 引擎：编入 PJSIP 时用真实引擎（PjsipEngine）；否则或初始化失败（或
     // CALLDESK_FORCE_MOCK_SIP=1 指定）时回退 MockSipEngine（离线演示/自动化测试）。
@@ -199,8 +201,15 @@ bool AppController::initialize(std::string* error) {
     if (dcfg.dir.empty() || dcfg.dir == "logs") dcfg.dir = paths_.logs_dir;
     diag_.open(dcfg);
     diagnostics::PcapConfig pcfg;
-    pcfg.dir = (std::filesystem::path(dcfg.dir) / "pcap").string();
-    pcfg.max_file_mb = 10;
+    pcfg.dir = diag_pcap_dir();
+    pcfg.nic = dcfg.nic;
+    pcfg.max_file_mb = dcfg.size_mb > 0 ? dcfg.size_mb : 50;
+    if (dcfg.sip_on && !pcap_.is_open()) {
+        std::string perr;
+        if (!pcap_.open(pcfg, &perr)) {
+            diag_.warn("app", "SIP_PCAP_OPEN_FAILED " + perr, clock_.now_ms());
+        }
+    }
 
     // 首次启动示例数据（账户 / 联系人）
     if (demo_seed_) seed_demo_data();
@@ -211,6 +220,7 @@ bool AppController::initialize(std::string* error) {
         if (acc.enabled) accounts_.password(acc.id, pw);
         sip_engine_->upsert_account(acc, pw);
     }
+    apply_audio_settings();  // 音频设备选择（默认/已保存设备）
 
     // 遥测：活动提供者 + 策略
     relay_.set_activity_providers(
@@ -694,6 +704,102 @@ bool AppController::cancel_attended_transfer(std::string* error) {
     return true;
 }
 
+bool AppController::send_dtmf(const std::string& digits) {
+    const CallSnapshot snap = calls_->snapshot();
+    if (!snap.active || snap.state != sip::CallState::Connected) {
+        toast("当前未接通，无法发送按键", true);
+        return false;
+    }
+    if (!sip::is_valid_dtmf_digits(digits)) {
+        toast("按键仅支持 0-9 * # A-D，最多 32 位", true);
+        return false;
+    }
+    if (!sip_engine_->send_dtmf(snap.call_id, digits)) {
+        diag_.warn("sip", "DTMF_SEND_FAILED call_id=" + snap.call_id, clock_.now_ms());
+        toast("按键发送失败", true);
+        return false;
+    }
+    diag_.info("sip", "DTMF_SENT count=" + std::to_string(digits.size()), clock_.now_ms());
+    return true;
+}
+
+void AppController::apply_audio_settings() {
+    const std::string in = settings_.get_string("audio.input", "default");
+    const std::string out = settings_.get_string("audio.output", "default");
+    std::string err;
+    if (sip_engine_->apply_audio_devices(in, out, &err)) return;
+    // 设备不存在（如已拔出）或引擎不支持：回退系统默认并提示
+    if (err.empty() || err == "当前 SIP 引擎不支持设备选择") return;
+    std::string fallback_err;
+    sip_engine_->apply_audio_devices("default", "default", &fallback_err);
+    diag_.warn("app", "AUDIO_DEVICE_APPLY_FAILED " + err, clock_.now_ms());
+    if (initialized_) toast("音频设备不可用，已回退系统默认：" + err, true);
+}
+
+std::string AppController::diag_dir() const {
+    std::string dir = diag_.config().dir;
+    if (dir.empty() || dir == "logs") dir = paths_.logs_dir;
+    return dir;
+}
+
+std::string AppController::diag_pcap_dir() const {
+    return (std::filesystem::path(diag_dir()) / "pcap").string();
+}
+
+diagnostics::BundleResult AppController::export_diag_bundle(diagnostics::BundleRequest req) {
+    const int64_t now = clock_.now_ms();
+    const BuildInfo info = build_info();
+    if (req.diag_dir.empty()) req.diag_dir = diag_dir();
+    if (req.pcap_dir.empty()) req.pcap_dir = diag_pcap_dir();
+    if (req.now_ms <= 0) req.now_ms = now;
+    if (req.app_version.empty()) req.app_version = info.version;
+    if (req.build.empty()) req.build = info.build;
+    if (req.platform.empty()) {
+#if defined(__APPLE__)
+        req.platform = "macos";
+#elif defined(_WIN32)
+        req.platform = "windows";
+#else
+        req.platform = "linux";
+#endif
+    }
+    if (req.arch.empty()) {
+#if defined(__aarch64__) || defined(__arm64__)
+        req.arch = "arm64";
+#elif defined(__x86_64__) || defined(_M_X64)
+        req.arch = "x64";
+#else
+        req.arch = "x86";
+#endif
+    }
+    if (req.node_name.empty()) {
+        req.node_name = settings_.get_string("telemetry.node_label", "");
+    }
+    if (req.instance_id.empty()) {
+        req.instance_id = relay_.stats(now).instance_id;
+    }
+    if (!req.settings_snapshot.is_object()) req.settings_snapshot = settings_.root();
+    req.sip_capture_on = settings_.get_bool("diag.sip_capture", false);
+    req.debug_log_on = settings_.get_bool("diag.debug_log", false);
+    const size_t kRecentCap = 20000;
+    if (req.recent_entries.empty()) {
+        req.recent_entries = diag_.recent_entries(kRecentCap);
+    }
+    diagnostics::BundleResult res = diagnostics::build_diag_bundle(req);
+    if (res.ok) {
+        diag_.info("app",
+                   "DIAG_BUNDLE_EXPORTED reason=" + req.reason + " file=" + res.zip_name +
+                       " bytes=" + std::to_string(res.size_bytes) +
+                       " logs=" + std::to_string(res.log_files) +
+                       " pcap_packets=" + std::to_string(res.pcap_packets) +
+                       " ai_events=" + std::to_string(res.ai_events),
+                   now);
+    } else {
+        diag_.warn("app", "DIAG_BUNDLE_FAILED reason=" + req.reason + " error=" + res.error, now);
+    }
+    return res;
+}
+
 bool AppController::save_account(sip::Account& acc, const std::string& password,
                                  std::string* error) {
     std::string err;
@@ -752,10 +858,24 @@ void AppController::on_settings_changed(const std::string& section) {
         diagnostics::DiagConfig cfg = diagnostics::DiagConfig::load(settings_);
         if (cfg.dir.empty() || cfg.dir == "logs") cfg.dir = paths_.logs_dir;
         diag_.set_config(cfg);
+        if (cfg.sip_on && !pcap_.is_open()) {
+            diagnostics::PcapConfig pcfg;
+            pcfg.dir = diag_pcap_dir();
+            pcfg.nic = cfg.nic;
+            pcfg.max_file_mb = cfg.size_mb > 0 ? cfg.size_mb : 50;
+            std::string perr;
+            if (!pcap_.open(pcfg, &perr)) {
+                diag_.warn("app", "SIP_PCAP_OPEN_FAILED " + perr, clock_.now_ms());
+            }
+        } else if (!cfg.sip_on && pcap_.is_open()) {
+            pcap_.close();
+        }
     } else if (section == "ai") {
         calls_->set_ai_available(ai_->config_valid(nullptr));
         configure_audio_bridge();
         emit_deployment_state();
+    } else if (section == "audio") {
+        apply_audio_settings();
     }
     if (listener_) listener_->on_changed();
 }

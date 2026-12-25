@@ -11,6 +11,7 @@
 #include "core/time_util.h"
 #include "mail/mail_message.h"
 #include "mail/mail_service.h"
+#include "mail/smtp_protocol.h"
 #include "storage/database.h"
 #include "storage/keychain.h"
 #include "storage/settings.h"
@@ -464,4 +465,90 @@ TEST(mail_queue_retry_failures_disabled_and_test_mail) {
     CHECK(st.last_send_at > 0);
     CHECK_EQ(f.svc->toast_suffix(), std::string(""));  // 测试邮件不产生记录发送 Toast
     CHECK(!f.svc->test_mail_busy());
+}
+
+// ---- SMTP 协议纯逻辑（真实 QtSmtpSender 使用的信封/点透明/AUTH/应答分类）----
+TEST(smtp_protocol_helpers) {
+    // 地址提取：显示名形式、裸地址、CR/LF 注入与非法地址一律拒绝
+    CHECK_EQ(smtp_extract_address("\"CallDesk AI\" <calldesk@yunqi.example.com>"),
+             std::string("calldesk@yunqi.example.com"));
+    CHECK_EQ(smtp_extract_address("  a@b.com "), std::string("a@b.com"));
+    CHECK_EQ(smtp_extract_address("a@b.com\r\nBcc: evil@x.com"), std::string(""));
+    CHECK_EQ(smtp_extract_address("not-an-email"), std::string(""));
+    CHECK_EQ(smtp_extract_address("<a@b.com"), std::string(""));
+    CHECK_EQ(smtp_extract_address("a@b.com>"), std::string(""));
+
+    // 信封命令
+    CHECK_EQ(smtp_envelope_command("MAIL FROM", "calldesk@yunqi.example.com"),
+             std::string("MAIL FROM:<calldesk@yunqi.example.com>\r\n"));
+    CHECK_EQ(smtp_envelope_command("RCPT TO", "bad\r\naddress"), std::string(""));
+
+    // 点透明：统一 CRLF、行首 '.' 双写、结尾追加 "." 行
+    const std::string block = smtp_data_block("Subject: t\n\nhello\n.dotline\n..two\nlast");
+    CHECK_EQ(block, std::string("Subject: t\r\n\r\nhello\r\n..dotline\r\n...two\r\nlast\r\n.\r\n"));
+    // 已经以 CRLF 结尾的正文不产生多余空行
+    CHECK_EQ(smtp_data_block("a\r\nb\r\n"), std::string("a\r\nb\r\n.\r\n"));
+    MailConfig mcfg;
+    mcfg.enabled = true;
+    mcfg.to = {"b@y.com"};
+    mcfg.from = "a@x.com";
+    mcfg.smtp_host = "smtp.x.com";
+    const std::string mime = build_mime(render_test_mail(mcfg, "n", "1.0.0", "已注册", 1700000000000LL));
+    const std::string mime_block = smtp_data_block(mime);
+    CHECK(mime_block.size() >= mime.size() + 3);
+    CHECK(mime_block.compare(mime_block.size() - 5, 5, "\r\n.\r\n") == 0);
+    CHECK(mime_block.find("\r\n\r\n") != std::string::npos);  // MIME 头与正文之间保留空行
+    // MIME 内部不得出现裸 LF（SMTP 要求 CRLF）
+    bool bare_lf = false;
+    for (size_t i = 0; i < mime_block.size(); ++i) {
+        if (mime_block[i] == '\n' && (i == 0 || mime_block[i - 1] != '\r')) bare_lf = true;
+    }
+    CHECK(!bare_lf);
+
+    // AUTH 编码：PLAIN = base64("\0user\0pass")，LOGIN 的用户/口令分别 base64
+    CHECK_EQ(smtp_auth_plain("user@x.com", "p@ss"),
+             calldesk::base64_encode(std::string("\0", 1) + "user@x.com" + std::string("\0", 1) + "p@ss"));
+    CHECK_EQ(smtp_auth_login_user("user@x.com"), calldesk::base64_encode("user@x.com"));
+    CHECK_EQ(smtp_auth_login_pass("p@ss"), calldesk::base64_encode("p@ss"));
+
+    // 多行应答解析
+    SmtpReplyLine l1 = smtp_parse_reply_line("250-mail.example.com\r\n");
+    CHECK_EQ(l1.code, 250);
+    CHECK(l1.has_code && l1.more);
+    CHECK_EQ(l1.text, std::string("mail.example.com"));
+    SmtpReplyLine l2 = smtp_parse_reply_line("250 AUTH PLAIN LOGIN");
+    CHECK_EQ(l2.code, 250);
+    CHECK(l2.has_code && !l2.more);
+    CHECK_EQ(l2.text, std::string("AUTH PLAIN LOGIN"));
+    SmtpReplyLine l3 = smtp_parse_reply_line("250");
+    CHECK_EQ(l3.code, 250);
+    CHECK(!l3.more);
+    CHECK_EQ(l3.text, std::string(""));
+    SmtpReplyLine l4 = smtp_parse_reply_line("garbage line");
+    CHECK(!l4.has_code);
+    CHECK_EQ(l4.code, 0);
+
+    // RCPT 接受码
+    CHECK(smtp_rcpt_accepted(250));
+    CHECK(smtp_rcpt_accepted(251));
+    CHECK(!smtp_rcpt_accepted(550));
+
+    // 错误分类
+    MailSendResult auth = smtp_error_result(535, "5.7.8 Authentication credentials invalid", "auth");
+    CHECK(!auth.ok);
+    CHECK_EQ(auth.error_code, std::string("auth"));
+    CHECK(auth.error_text.find("认证失败") != std::string::npos);
+    MailSendResult rej = smtp_error_result(550, "5.1.1 User unknown", "rcpt");
+    CHECK_EQ(rej.error_code, std::string("rejected"));
+    CHECK(rej.error_text.find("550") != std::string::npos);
+    MailSendResult temp = smtp_error_result(451, "Try again later", "data");
+    CHECK_EQ(temp.error_code, std::string("network"));
+    MailSendResult tls = smtp_io_error("tls", "certificate rejected", "connect");
+    CHECK_EQ(tls.error_code, std::string("tls"));
+    CHECK(tls.error_text.find("TLS") != std::string::npos);
+    MailSendResult to = smtp_io_error("timeout", "", "greeting");
+    CHECK_EQ(to.error_code, std::string("timeout"));
+    CHECK(to.error_text.find("超时") != std::string::npos);
+    MailSendResult net = smtp_io_error("network", "Connection refused", "connect");
+    CHECK_EQ(net.error_code, std::string("network"));
 }

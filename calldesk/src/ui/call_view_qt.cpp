@@ -10,6 +10,7 @@
 #include <QStackedWidget>
 #include <QTimer>
 #include <QVBoxLayout>
+#include <algorithm>
 #include <cmath>
 
 #include "app/app_controller.h"
@@ -264,6 +265,52 @@ CallView::CallView(AppController* ctrl, UiHost* host, QWidget* parent)
     connect(btn_barge_, &QPushButton::clicked, this, [this]() {
         if (ctrl_) ctrl_->barge_in();
     });
+
+    // 声波条独立 40 ms 刷新（≈25 fps）：只读 AudioBridge 电平，不依赖整页 refresh
+    auto* bar_timer = new QTimer(this);
+    bar_timer->setInterval(40);
+    connect(bar_timer, &QTimer::timeout, this, [this]() {
+        if (isVisible() && stack_ && stack_->currentIndex() == 1) tick_voice_bars();
+    });
+    bar_timer->start();
+}
+
+void CallView::tick_voice_bars() {
+    if (!bars_ || !ctrl_) return;
+    const CallSnapshot snap = ctrl_->calls().snapshot();
+    const bool active = snap.active && snap.state == sip::CallState::Connected && !snap.held;
+    double target = 0.0;
+    if (active) {
+        // 输入（本地麦）与输出（远端客户 / AI 播报）取较大者；人声 RMS 约 0.02–0.25，放大映射到条高
+        const media::AudioLevels lv = ctrl_->audio_levels();
+        target = std::max({static_cast<double>(lv.microphone), static_cast<double>(lv.remote),
+                           static_cast<double>(lv.ai)});
+        target = std::min(1.0, target * 2.2);
+    }
+    // 快攻慢放包络：有声音立即抬起，安静时自然回落；非通话态归零（静止低位）
+    if (!active) {
+        bar_display_ = 0.0;
+    } else if (target > bar_display_) {
+        bar_display_ = target;
+    } else {
+        bar_display_ = bar_display_ * 0.82 + target * 0.18;
+    }
+    const int64_t now = QDateTime::currentMSecsSinceEpoch();
+    const auto bars = bars_->findChildren<QFrame*>();
+    int i = 0;
+    for (QFrame* b : bars) {
+        if (!b->property("bar").toBool()) continue;
+        if (b->property("paused").toBool() == active) set_prop(b, "paused", !active);
+        int hgt = 5;
+        if (active && bar_display_ > 0.001) {
+            // 每根条固定权重 + 轻微时间相位；条高整体随真实电平起伏，静音时回到低位
+            const double weight = 0.45 + 0.55 * std::abs(std::sin(i * 0.9 + 0.6));
+            const double ripple = 0.85 + 0.15 * std::sin(static_cast<double>(now) / 90.0 + i * 0.7);
+            hgt = 5 + static_cast<int>(16.0 * std::min(1.0, bar_display_ * weight * ripple));
+        }
+        if (b->height() != hgt) b->setFixedHeight(hgt);
+        ++i;
+    }
 }
 
 void CallView::update_timer_and_status(const CallSnapshot& snap) {
@@ -469,24 +516,8 @@ void CallView::refresh() {
 
     update_timer_and_status(snap);
 
-    // 声波条（有音频时由电平驱动；当前用时间正弦模拟活动状态）
-    {
-        const int64_t now = QDateTime::currentMSecsSinceEpoch();
-        const bool paused = !(snap.state == sip::CallState::Connected) || snap.held;
-        const auto bars = bars_->findChildren<QFrame*>();
-        int i = 0;
-        for (QFrame* b : bars) {
-            if (!b->property("bar").toBool()) continue;
-            if (b->property("paused").toBool() != paused) set_prop(b, "paused", paused);
-            int hgt = 5;
-            if (!paused) {
-                const double phase = static_cast<double>(now) / 150.0 + i * 0.72;
-                hgt = 6 + static_cast<int>(15.0 * (0.5 + 0.5 * std::sin(phase)));
-            }
-            if (b->height() != hgt) b->setFixedHeight(hgt);
-            ++i;
-        }
-    }
+    // 声波条由真实输入/输出电平驱动（麦克风 / 远端客户 / AI 播报）；无音频输入时降为静态
+    tick_voice_bars();
 
     // 控制按钮
     set_prop(btn_mute_, "on", snap.muted);

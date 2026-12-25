@@ -39,7 +39,7 @@ struct Transcript {
 
 // 关键词在文本中的出现次数（ASCII 大小写不敏感，中文按子串）
 int count_keyword_hits(const std::string& text, const std::string& keyword);
-// 文本中所有 URL / 电子邮箱脱敏（日志与导出用，配合 core/format.h 的 mask_sensitive_text）
+// 导出/日志脱敏：18 位身份证、16–19 位银行卡数字串（core/format.h）以及 URL（[链接]）、电子邮箱（[邮箱]）
 std::string mask_transcript_text(const std::string& text, bool mask_sensitive);
 // speaker → 中文标签：AI / 客户 / 人工
 std::string speaker_label(const std::string& speaker);
@@ -50,6 +50,12 @@ int count_speakers(const std::vector<TranscriptSegment>& segments);
 int64_t retention_deadline(int64_t call_started_at_ms, int retention_days);
 
 Json segments_to_json(const std::vector<TranscriptSegment>& segments);
+// 导出：TXT（标题 + [mm:ss] 说话人：文本）与 SRT 字幕（序号 / HH:MM:SS,mmm --> / 说话人：文本）
+// 脱敏由 mask_sensitive 控制；空分段时分别返回标题行 / 空串
+std::string format_transcript_txt(const Transcript& t, const std::string& title, bool mask_sensitive);
+std::string format_transcript_srt(const Transcript& t, bool mask_sensitive);
+// 秒 → SRT 时间码 "HH:MM:SS,mmm"（负值按 0）
+std::string srt_timestamp(double seconds);
 bool segments_from_json(const Json& j, std::vector<TranscriptSegment>& out);
 Json summary_to_json(const TranscriptSummary& s);
 bool summary_from_json(const Json& j, TranscriptSummary& out);

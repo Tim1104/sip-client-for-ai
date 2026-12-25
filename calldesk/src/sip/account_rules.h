@@ -61,4 +61,9 @@ SignalTarget resolve_outbound_target(const Account& acc);
 // 外呼路由：号码加前缀（3–6 位分机不加，Q18），并返回目标 URI user
 std::string build_outbound_target(const Account& acc, const std::string& number);
 
+// DTMF 拨号串校验：非空、≤32 位、仅含 0-9 * # A-D（a-d 视为大写）
+bool is_valid_dtmf_digits(const std::string& digits);
+// 规范化为大写（调用前须已通过校验）
+std::string normalize_dtmf_digits(const std::string& digits);
+
 }  // namespace calldesk::sip

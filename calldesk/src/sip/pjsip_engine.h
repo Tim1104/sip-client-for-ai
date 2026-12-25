@@ -29,6 +29,12 @@ public:
     bool push_remote_audio(const std::string& call_id, const int16_t* pcm, size_t samples) override;
     void flush_remote_audio(const std::string& call_id) override;
     void set_uplink_suppressed(const std::string& call_id, bool suppressed) override;
+    bool send_dtmf(const std::string& call_id, const std::string& digits) override;
+    std::vector<SipAudioDevice> audio_devices() const override;
+    bool apply_audio_devices(const std::string& input_id, const std::string& output_id,
+                             std::string* error = nullptr) override;
+    bool start_audio_test(int duration_ms) override;
+    SipAudioTestResult audio_test_result() const override;
     bool upsert_account(const Account& acc, const std::string& password) override;
     bool remove_account(const std::string& account_id) override;
     void set_account_enabled(const std::string& account_id, bool enabled) override;

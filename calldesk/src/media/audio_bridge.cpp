@@ -3,9 +3,13 @@
 #include "media/audio_bridge.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace calldesk::media {
 namespace {
+
+// 满幅正弦 RMS ≈ 23170（16-bit 满幅 32768 / √2）记作 1.0
+constexpr double kFullScaleSineRms = 23170.0;
 
 // 单路缓冲上限：约 2 秒（16 kHz），防止对端异常停止时无限增长
 constexpr size_t kMaxPendingSamples = 16000 * 2;
@@ -15,6 +19,18 @@ void keep_tail(std::vector<int16_t>& v, size_t max_samples) {
 }
 
 }  // namespace
+
+float pcm_rms_level(const int16_t* pcm, size_t n) {
+    if (!pcm || n == 0) return 0.0f;
+    double sum = 0.0;
+    for (size_t i = 0; i < n; ++i) {
+        const double v = static_cast<double>(pcm[i]);
+        sum += v * v;
+    }
+    const double rms = std::sqrt(sum / static_cast<double>(n));
+    const double lvl = rms / kFullScaleSineRms;
+    return static_cast<float>(std::min(1.0, lvl));
+}
 
 AudioBridge::AudioBridge(const AudioBridgeConfig& cfg) { configure(cfg); }
 
@@ -47,6 +63,7 @@ void AudioBridge::reset() {
     uplink_pending_.clear();
     up_resampler_.reset();
     down_resampler_.reset();
+    levels_ = AudioLevels{};
 }
 
 void AudioBridge::discard_pending() {
@@ -75,12 +92,19 @@ void AudioBridge::append_remote(const int16_t* pcm, size_t n) {
     keep_tail(uplink_resampled_, kMaxPendingSamples);
 }
 
-void AudioBridge::on_capture(const int16_t* pcm, size_t n) { append_capture(pcm, n); }
+void AudioBridge::on_capture(const int16_t* pcm, size_t n) {
+    append_capture(pcm, n);
+    if (pcm && n > 0) levels_.microphone = pcm_rms_level(pcm, n);
+}
 
-void AudioBridge::on_remote(const int16_t* pcm, size_t n) { append_remote(pcm, n); }
+void AudioBridge::on_remote(const int16_t* pcm, size_t n) {
+    append_remote(pcm, n);
+    if (pcm && n > 0) levels_.remote = pcm_rms_level(pcm, n);
+}
 
 void AudioBridge::on_ai_downlink(const int16_t* pcm, size_t n, int sample_rate) {
     if (!pcm || n == 0) return;
+    levels_.ai = pcm_rms_level(pcm, n);
     if (sample_rate <= 0) sample_rate = down_rate_;
     if (sample_rate != down_resampler_.in_rate() || cfg_.call_rate != down_resampler_.out_rate()) {
         down_resampler_.set_rates(sample_rate, cfg_.call_rate);
@@ -99,6 +123,7 @@ void AudioBridge::flush_ai() {
     playback_pending_.clear();
     ai_record_pending_.clear();
     down_resampler_.reset();
+    levels_.ai = 0.0f;
 }
 
 AudioBridge::Output AudioBridge::pump() {

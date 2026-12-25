@@ -48,10 +48,55 @@ public:
     }
 };
 
+// 音频设备条目（PRD 6.10.1）：id="default" 表示跟随系统默认，其余为引擎设备编号
+struct SipAudioDevice {
+    std::string id;
+    std::string name;
+    bool has_input = false;
+    bool has_output = false;
+    bool is_default = false;
+};
+
+// 设备回环自检状态（PRD 6.10.1：播放测试音并录制 3 s，给出电平提示）
+enum class AudioTestState { Idle = 0, Running = 1, Done = 2, Failed = 3 };
+
+struct SipAudioTestResult {
+    AudioTestState state = AudioTestState::Idle;
+    int input_level_permille = -1;  // 0–1000（采集到的回环电平）；-1 表示尚未测得
+    bool output_played = false;     // 是否已向扬声器输出测试音
+    std::string error;
+};
+
 class ISipEngine {
 public:
     virtual ~ISipEngine() = default;
     virtual void set_listener(SipEventListener* listener) = 0;
+
+    // ---- 音频设备（PRD 6.10.1；默认实现仅提供系统默认设备）----
+    virtual std::vector<SipAudioDevice> audio_devices() const {
+        return {SipAudioDevice{"default", "系统默认设备", true, true, true}};
+    }
+    // 选择输入/输出设备（id 为 audio_devices() 里的 id；空/"default" 跟随系统默认）
+    virtual bool apply_audio_devices(const std::string& input_id, const std::string& output_id,
+                                     std::string* error = nullptr) {
+        (void)input_id;
+        (void)output_id;
+        if (error) *error = "当前 SIP 引擎不支持设备选择";
+        return false;
+    }
+    // 启动回环自检（异步，由 tick 推进）；结果用 audio_test_result() 查询
+    virtual bool start_audio_test(int duration_ms) {
+        (void)duration_ms;
+        return false;
+    }
+    virtual SipAudioTestResult audio_test_result() const { return {}; }
+
+    // ---- DTMF（PRD 3.1：telephone-event/RFC 2833 优先，失败回退 SIP INFO）----
+    virtual bool send_dtmf(const std::string& call_id, const std::string& digits) {
+        (void)call_id;
+        (void)digits;
+        return false;
+    }
 
     // ---- 媒体音频（真实引擎实现；Mock 默认丢弃/无操作）----
     virtual void set_audio_listener(SipAudioListener* listener) { (void)listener; }

@@ -18,6 +18,7 @@
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QTextCursor>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -127,16 +128,6 @@ QString upd_err_text(const std::string& code) {
     return qs(code);
 }
 
-QString platform_name() {
-#if defined(__APPLE__)
-    return QStringLiteral("macos");
-#elif defined(_WIN32)
-    return QStringLiteral("windows");
-#else
-    return QStringLiteral("linux");
-#endif
-}
-
 }  // namespace
 
 SettingsView::SettingsView(AppController* ctrl, UiHost* host, QWidget* parent)
@@ -199,11 +190,8 @@ void SettingsView::build_audio_card(QWidget* parent, QGridLayout* grid, int col,
     v->addLayout(head);
 
     mic_ = mini_combo(c);
-    mic_->addItem(QStringLiteral("默认输入设备 · 阵列麦克风"), QStringLiteral("default"));
-    mic_->addItem(QStringLiteral("外接耳机麦克风（USB）"), QStringLiteral("usb_headset"));
     speaker_ = mini_combo(c);
-    speaker_->addItem(QStringLiteral("默认输出设备 · 立体声"), QStringLiteral("default"));
-    speaker_->addItem(QStringLiteral("外接耳机（USB）"), QStringLiteral("usb_headset"));
+    btn_audio_test_ = test_btn;
     ringtone_ = mini_combo(c);
     ringtone_->addItem(QStringLiteral("经典电话铃"), QStringLiteral("classic"));
     ringtone_->addItem(QStringLiteral("轻柔提示音"), QStringLiteral("soft"));
@@ -230,9 +218,8 @@ void SettingsView::build_audio_card(QWidget* parent, QGridLayout* grid, int col,
 
     grid->addWidget(c, row, col);
 
-    connect(test_btn, &QPushButton::clicked, this, [this]() {
-        host_->toast(QStringLiteral("已启动音频设备自检：扬声器 → 麦克风"));
-    });
+    refresh_audio_devices();  // 真实设备枚举（SIP 引擎提供；含系统默认）
+    connect(test_btn, &QPushButton::clicked, this, [this]() { on_audio_test_btn(); });
     connect(mic_, &QComboBox::currentIndexChanged, this, [this](int) {
         save_setting("audio.input", Json(ss(mic_->currentData().toString())), "audio");
     });
@@ -1195,19 +1182,9 @@ void SettingsView::build_diag_card(QWidget* parent, QVBoxLayout* root) {
             host_->toast(QStringLiteral("保存设置失败：%1").arg(qs(err)), true);
             return;
         }
-        ctrl_->on_settings_changed("diag");
-        if (sip_on) {
-            diagnostics::PcapConfig pc;
-            const std::string cfg_dir = ctrl_->diag().config().dir;
-            pc.dir = cfg_dir.empty() ? ctrl_->paths().logs_dir : cfg_dir;
-            pc.nic = ctrl_->settings().get_string("diag.nic", "auto");
-            pc.max_file_mb = static_cast<int>(ctrl_->settings().get_int("diag.max_file_mb", 50));
-            std::string perr;
-            if (!ctrl_->pcap().open(pc, &perr)) {
-                host_->toast(QStringLiteral("开启 SIP UDP 抓包失败：%1").arg(qs(perr)), true);
-            }
-        } else {
-            ctrl_->pcap().close();
+        ctrl_->on_settings_changed("diag");  // 打开/关闭抓包由控制器按 diag 配置统一处理
+        if (sip_on && !ctrl_->pcap().is_open()) {
+            host_->toast(QStringLiteral("开启 SIP UDP 抓包失败：无法写入抓包目录，请检查日志目录权限"), true);
         }
         diag_cleared_ = false;
         if (sip_on && dbg_on) {
@@ -1328,55 +1305,23 @@ void SettingsView::export_diag_bundle() {
         host_->toast(QStringLiteral("请先开启 SIP UDP 通讯日志或调试日志，再导出诊断包"), true);
         return;
     }
-    QString dir = qs(ctrl_->diag().config().dir);
-    if (dir.isEmpty()) dir = qs(ctrl_->paths().logs_dir);
-    QDir().mkpath(dir);
-
-    const int64_t now = QDateTime::currentMSecsSinceEpoch();
-    const QString stamp = QDateTime::fromMSecsSinceEpoch(now).toString(QStringLiteral("yyyyMMdd-HHmmss"));
-
-    QList<QPair<QString, QByteArray>> entries;
-    Json meta = Json::object();
-    meta["exported_at"] = ss(fmt_datetime(now));
-    meta["app_version"] = build_info().version;
-    meta["build"] = build_info().build;
-    meta["platform"] = ss(platform_name());
-    meta["sip_capture"] = sip_on;
-    meta["debug_log"] = dbg_on;
-    const telemetry::RelayStats st = ctrl_->relay().stats(now);
-    meta["instance_id"] = st.instance_id;
-    entries.append(qMakePair(QStringLiteral("meta.json"), QByteArray::fromStdString(meta.dump(2))));
-
-    const auto recent = ctrl_->diag().recent_entries(2000);
-    QString log_text;
-    int lines = 0;
-    for (const auto& e : recent) {
-        log_text += qs(ctrl_->diag().format_entry(e)) + QStringLiteral("\n");
-        ++lines;
-    }
-    entries.append(qMakePair(QStringLiteral("debug.log"), log_text.toUtf8()));
-
-    bool pcap_included = false;
-    const QString pcap_path = qs(ctrl_->pcap().current_path());
-    if (!pcap_path.isEmpty() && QFile::exists(pcap_path)) {
-        QFile f(pcap_path);
-        if (f.open(QIODevice::ReadOnly) && f.size() <= 20LL * 1024 * 1024) {
-            entries.append(qMakePair(QStringLiteral("sip-capture.pcap"), f.readAll()));
-            pcap_included = true;
-        }
-    }
-
-    const QString zip_name = QStringLiteral("diag-%1.zip").arg(stamp);
-    const QString zip_path = QDir(dir).filePath(zip_name);
-    QString err;
-    if (!write_zip(zip_path, entries, &err)) {
-        host_->toast(QStringLiteral("导出诊断包失败：%1").arg(err.isEmpty() ? QStringLiteral("写入文件失败") : err), true);
+    diagnostics::BundleRequest req;
+    req.reason = "manual";
+    req.sysinfo = collect_sysinfo(*ctrl_);
+    const diagnostics::BundleResult res = ctrl_->export_diag_bundle(req);
+    if (!res.ok) {
+        host_->toast(QStringLiteral("导出诊断包失败：%1")
+                         .arg(res.error.empty() ? QStringLiteral("写入文件失败") : qs(res.error)),
+                     true);
         return;
     }
-    host_->toast(QStringLiteral("诊断包已导出：%1（%2 行日志%3）")
-                     .arg(zip_name)
-                     .arg(lines)
-                     .arg(pcap_included ? QStringLiteral("，含 SIP 抓包文件") : QString()));
+    const QString dir = qs(ctrl_->diag_dir());
+    const QString log_part = res.log_bytes > 0
+                                 ? QStringLiteral("调试日志 %1").arg(fmt_size(res.log_bytes))
+                                 : QStringLiteral("调试日志 0 B");
+    host_->toast(QStringLiteral("诊断包已生成：%1（%2 · SIP 抓包 %3 个 · 系统信息）")
+                     .arg(qs(res.zip_name), log_part)
+                     .arg(res.pcap_files));
     host_->open_path(QDir(dir).absolutePath());
 }
 
@@ -1746,8 +1691,112 @@ void SettingsView::refresh_upd() {
 // ============================================================================
 // 基础设置刷新与通用保存
 // ============================================================================
+void SettingsView::refresh_audio_devices() {
+    if (!ctrl_ || !mic_ || !speaker_) return;
+    const auto devs = ctrl_->audio_devices();
+    QString sig;
+    for (const auto& d : devs) {
+        sig += qs(d.id) + QLatin1Char('|') + qs(d.name) + QLatin1Char('|') +
+               (d.has_input ? QLatin1Char('1') : QLatin1Char('0')) +
+               (d.has_output ? QLatin1Char('1') : QLatin1Char('0')) + QLatin1Char(';');
+    }
+    if (sig == audio_dev_sig_) return;  // 设备列表未变（未热插拔）
+    audio_dev_sig_ = sig;
+    SettingsStore& s = ctrl_->settings();
+    const QString want_in = qs(s.get_string("audio.input", "default"));
+    const QString want_out = qs(s.get_string("audio.output", "default"));
+    bool changed = false;
+    {
+        QSignalBlocker b1(mic_);
+        QSignalBlocker b2(speaker_);
+        mic_->clear();
+        speaker_->clear();
+        for (const auto& d : devs) {
+            if (d.has_input) {
+                mic_->addItem(d.is_default ? QStringLiteral("系统默认输入设备") : qs(d.name), qs(d.id));
+            }
+            if (d.has_output) {
+                speaker_->addItem(d.is_default ? QStringLiteral("系统默认输出设备") : qs(d.name), qs(d.id));
+            }
+        }
+        // 已保存设备不在当前列表（热插拔移除/换机）：回退系统默认并同步设置
+        int idx = mic_->findData(want_in);
+        if (idx < 0) {
+            idx = mic_->findData(QStringLiteral("default"));
+            if (idx < 0 && mic_->count() > 0) idx = 0;
+            const QString now_in = idx >= 0 ? mic_->itemData(idx).toString() : QStringLiteral("default");
+            if (now_in != want_in) {
+                s.set("audio.input", Json(ss(now_in)));
+                changed = true;
+            }
+        }
+        mic_->setCurrentIndex(idx >= 0 ? idx : 0);
+        idx = speaker_->findData(want_out);
+        if (idx < 0) {
+            idx = speaker_->findData(QStringLiteral("default"));
+            if (idx < 0 && speaker_->count() > 0) idx = 0;
+            const QString now_out = idx >= 0 ? speaker_->itemData(idx).toString() : QStringLiteral("default");
+            if (now_out != want_out) {
+                s.set("audio.output", Json(ss(now_out)));
+                changed = true;
+            }
+        }
+        speaker_->setCurrentIndex(idx >= 0 ? idx : 0);
+    }
+    if (changed) ctrl_->apply_audio_settings();
+}
+
+void SettingsView::on_audio_test_btn() {
+    if (!ctrl_ || !btn_audio_test_ || audio_test_polling_) return;
+    if (ctrl_->audio_test_result().state == sip::AudioTestState::Running) return;
+    if (!ctrl_->start_audio_test(3000)) {
+        const auto r = ctrl_->audio_test_result();
+        host_->toast(r.error.empty() ? QStringLiteral("无法启动音频设备自检")
+                                     : QStringLiteral("设备自检失败：%1").arg(qs(r.error)),
+                     true);
+        return;
+    }
+    audio_test_polling_ = true;
+    btn_audio_test_->setEnabled(false);
+    btn_audio_test_->setText(QStringLiteral("测试中…"));
+    host_->toast(QStringLiteral("已启动音频设备自检：扬声器 → 麦克风（约 3 秒）"));
+    auto* timer = new QTimer(this);
+    timer->setInterval(120);
+    connect(timer, &QTimer::timeout, this, [this, timer]() {
+        const auto r = ctrl_->audio_test_result();
+        if (r.state == sip::AudioTestState::Running) return;
+        timer->stop();
+        timer->deleteLater();
+        audio_test_polling_ = false;
+        if (btn_audio_test_) {
+            btn_audio_test_->setEnabled(true);
+            btn_audio_test_->setText(QStringLiteral("测试设备"));
+        }
+        if (r.state == sip::AudioTestState::Done) {
+            if (r.input_level_permille >= 0) {
+                const int pct = r.input_level_permille / 10;
+                if (pct < 3) {
+                    host_->toast(QStringLiteral("设备自检完成：未检测到明显麦克风输入（%1%），请检查输入设备或静音键")
+                                     .arg(pct),
+                                 true);
+                } else {
+                    host_->toast(QStringLiteral("设备自检完成：输入电平 %1%，已通过扬声器播放测试音").arg(pct));
+                }
+            } else {
+                host_->toast(QStringLiteral("设备自检完成，但未采集到麦克风音频（请检查输入设备）"), true);
+            }
+        } else {
+            host_->toast(QStringLiteral("设备自检失败：%1").arg(r.error.empty() ? QStringLiteral("未知错误")
+                                                                              : qs(r.error)),
+                         true);
+        }
+    });
+    timer->start();
+}
+
 void SettingsView::refresh_basics() {
     SettingsStore& s = ctrl_->settings();
+    refresh_audio_devices();
     {
         QSignalBlocker b1(mic_);
         QSignalBlocker b2(speaker_);

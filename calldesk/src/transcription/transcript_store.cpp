@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdio>
 #include <set>
 
 #include "core/format.h"
@@ -53,7 +54,68 @@ int count_keyword_hits(const std::string& text, const std::string& keyword) {
 
 std::string mask_transcript_text(const std::string& text, bool mask_sensitive) {
     if (!mask_sensitive) return text;
-    return mask_sensitive_text(text);
+    std::string s = mask_sensitive_text(text);
+    auto is_url_stop = [](char c) {
+        return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '"' || c == '\'' ||
+               c == '<' || c == '>' || c == ')' || c == ']';
+    };
+    // URL：http(s):// 或 www. 起至空白/引号/右括号，替换为 [链接]
+    {
+        std::string out;
+        size_t i = 0;
+        while (i < s.size()) {
+            size_t len = 0;
+            if (s.compare(i, 7, "http://") == 0 || s.compare(i, 8, "https://") == 0) {
+                len = (s[i + 4] == 's') ? 8 : 7;
+            } else if (s.compare(i, 4, "www.") == 0) {
+                len = 4;
+            }
+            if (len == 0) {
+                out.push_back(s[i++]);
+                continue;
+            }
+            size_t j = i + len;
+            while (j < s.size() && !is_url_stop(s[j])) ++j;
+            // 去掉尾部的中文标点
+            while (j > i + len && (static_cast<unsigned char>(s[j - 1]) >= 0x80)) --j;
+            out += "[链接]";
+            i = j;
+        }
+        s.swap(out);
+    }
+    // 邮箱：local@domain（domain 至少含一个 '.'），替换为 [邮箱]
+    {
+        auto is_local = [](unsigned char c) {
+            return std::isalnum(c) || c == '.' || c == '_' || c == '%' || c == '+' || c == '-';
+        };
+        auto is_domain = [](unsigned char c) { return std::isalnum(c) || c == '.' || c == '-'; };
+        std::string out;
+        size_t i = 0;
+        while (i < s.size()) {
+            if (is_local(static_cast<unsigned char>(s[i]))) {
+                size_t j = i;
+                while (j < s.size() && is_local(static_cast<unsigned char>(s[j]))) ++j;
+                if (j < s.size() && s[j] == '@' && j > i) {
+                    size_t k = j + 1;
+                    while (k < s.size() && is_domain(static_cast<unsigned char>(s[k]))) ++k;
+                    const std::string domain = s.substr(j + 1, k - (j + 1));
+                    const bool has_dot = domain.find('.') != std::string::npos &&
+                                         domain.front() != '.' && domain.back() != '.';
+                    if (has_dot) {
+                        out += "[邮箱]";
+                        i = k;
+                        continue;
+                    }
+                }
+                out.append(s, i, j - i);
+                i = j;
+            } else {
+                out.push_back(s[i++]);
+            }
+        }
+        s.swap(out);
+    }
+    return s;
 }
 
 std::string speaker_label(const std::string& speaker) {
@@ -74,6 +136,57 @@ int count_speakers(const std::vector<TranscriptSegment>& segments) {
 int64_t retention_deadline(int64_t call_started_at_ms, int retention_days) {
     if (retention_days <= 0 || call_started_at_ms <= 0) return 0;
     return add_days(call_started_at_ms, retention_days);
+}
+
+std::string srt_timestamp(double seconds) {
+    if (seconds < 0.0 || seconds != seconds) seconds = 0.0;  // 负值/NaN 归零
+    long long total_ms = static_cast<long long>(seconds * 1000.0 + 0.5);
+    const long long ms = total_ms % 1000;
+    total_ms /= 1000;
+    const long long s = total_ms % 60;
+    total_ms /= 60;
+    const long long m = total_ms % 60;
+    const long long h = total_ms / 60;
+    char buf[32];
+    std::snprintf(buf, sizeof(buf), "%02lld:%02lld:%02lld,%03lld", h, m, s, ms);
+    return buf;
+}
+
+std::string format_transcript_txt(const Transcript& t, const std::string& title, bool mask_sensitive) {
+    std::string out = title;
+    if (!out.empty() && out.back() != '\n') out += "\n";
+    out += "\n";
+    for (const auto& s : t.segments) {
+        const std::string raw = mask_transcript_text(s.text, mask_sensitive);
+        const double sec = s.t < 0.0 ? 0.0 : s.t;
+        const int total = static_cast<int>(sec);
+        char ts[16];
+        std::snprintf(ts, sizeof(ts), "%02d:%02d", total / 60, total % 60);
+        out += std::string("[") + ts + "] " + speaker_label(s.speaker) + "：" + raw + "\n";
+    }
+    return out;
+}
+
+std::string format_transcript_srt(const Transcript& t, bool mask_sensitive) {
+    if (t.segments.empty()) return "";
+    std::string out;
+    for (size_t i = 0; i < t.segments.size(); ++i) {
+        const TranscriptSegment& s = t.segments[i];
+        double start = s.t < 0.0 ? 0.0 : s.t;
+        double end = start + 2.5;
+        if (i + 1 < t.segments.size()) {
+            const double next = t.segments[i + 1].t;
+            if (next > start) end = next;
+        }
+        if (end - start < 0.5) end = start + 0.5;
+        const std::string raw = mask_transcript_text(s.text, mask_sensitive);
+        char idx[24];
+        std::snprintf(idx, sizeof(idx), "%zu", i + 1);
+        out += std::string(idx) + "\n";
+        out += srt_timestamp(start) + " --> " + srt_timestamp(end) + "\n";
+        out += speaker_label(s.speaker) + "：" + raw + "\n\n";
+    }
+    return out;
 }
 
 Json segments_to_json(const std::vector<TranscriptSegment>& segments) {

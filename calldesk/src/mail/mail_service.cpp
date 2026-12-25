@@ -294,7 +294,12 @@ void MailService::process_row(const MailQueueRow& row, const MailConfig& cfg, in
 
 int MailService::tick(int64_t now_ms) {
     const MailConfig cfg = MailConfig::load(settings_);
-    if (!cfg.enabled) return 0;
+    if (!cfg.enabled || processing_) return 0;
+    processing_ = true;
+    struct Guard {
+        bool& f;
+        ~Guard() { f = false; }
+    } guard{processing_};
     const auto rs = db_.query_rows(
         "SELECT id, call_record_id, status, attempts, last_error, payload, created_at, sent_at, "
         "next_attempt_at FROM mail_queue "
@@ -312,6 +317,11 @@ int MailService::tick(int64_t now_ms) {
 MailSendResult MailService::send_test_mail(const std::string& node_name,
                                            const std::string& line_status, int64_t now_ms) {
     MailSendResult out;
+    if (test_busy_) {
+        out.error_code = "busy";
+        out.error_text = "测试邮件发送中，请稍候";
+        return out;
+    }
     const MailConfig cfg = MailConfig::load(settings_);
     if (!cfg.enabled) {
         out.error_code = "disabled";

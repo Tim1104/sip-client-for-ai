@@ -298,4 +298,23 @@ std::string build_outbound_target(const Account& acc, const std::string& number)
     return apply_outbound_prefix(number, acc.prefix);
 }
 
+bool is_valid_dtmf_digits(const std::string& digits) {
+    if (digits.empty() || digits.size() > 32) return false;
+    for (char c : digits) {
+        const bool digit = c >= '0' && c <= '9';
+        const bool sym = c == '*' || c == '#';
+        const bool abc = (c >= 'A' && c <= 'D') || (c >= 'a' && c <= 'd');
+        if (!digit && !sym && !abc) return false;
+    }
+    return true;
+}
+
+std::string normalize_dtmf_digits(const std::string& digits) {
+    std::string out = digits;
+    for (char& c : out) {
+        if (c >= 'a' && c <= 'd') c = static_cast<char>(c - 'a' + 'A');
+    }
+    return out;
+}
+
 }  // namespace calldesk::sip

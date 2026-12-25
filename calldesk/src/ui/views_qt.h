@@ -91,6 +91,8 @@ public:
 private:
     void rebuild_flow(const CallSnapshot& snap);
     void update_timer_and_status(const CallSnapshot& snap);
+    void tick_voice_bars();
+    double bar_display_ = 0.0;  // 声波条包络（0..1，快攻慢放）
 
     AppController* ctrl_;
     UiHost* host_;
@@ -523,6 +525,8 @@ private:
     void refresh_diag();
     void refresh_upd();
     void refresh_basics();
+    void refresh_audio_devices();
+    void on_audio_test_btn();
     void append_console_lines();
     void save_diag_modules();
     void export_diag_bundle();
@@ -538,6 +542,9 @@ private:
     QLabel* volume_label_ = nullptr;
     Switch* aec_ = nullptr;
     Switch* ai_ns_ = nullptr;
+    QPushButton* btn_audio_test_ = nullptr;
+    QString audio_dev_sig_;
+    bool audio_test_polling_ = false;
     // 录音
     Switch* rec_auto_ = nullptr;
     QComboBox* rec_format_ = nullptr;

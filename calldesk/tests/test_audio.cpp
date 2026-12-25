@@ -13,6 +13,7 @@
 
 using namespace calldesk;
 using namespace calldesk::sip;
+using namespace calldesk::media;
 
 namespace {
 
@@ -292,4 +293,96 @@ TEST(mock_sip_engine_audio_contract) {
     CHECK(engine.call(cid)->muted);
     engine.set_uplink_suppressed(cid, false);
     CHECK(!engine.uplink_suppressed());
+}
+
+TEST(audio_bridge_levels) {
+    AudioBridge bridge{};
+    CHECK_EQ(pcm_rms_level(nullptr, 0), 0.0f);
+    // 满幅 1 kHz 正弦 RMS≈23170 → 电平≈1.0；半幅 → ≈0.5
+    std::vector<int16_t> full(1600), half(1600), silence(1600, 0);
+    for (size_t i = 0; i < full.size(); ++i) {
+        const double s = std::sin(2.0 * 3.14159265358979323846 * 1000.0 * i / 16000.0);
+        full[i] = static_cast<int16_t>(32000.0 * s);
+        half[i] = static_cast<int16_t>(16000.0 * s);
+    }
+    const float lvl_full = pcm_rms_level(full.data(), full.size());
+    const float lvl_half = pcm_rms_level(half.data(), half.size());
+    CHECK(lvl_full > 0.93f && lvl_full <= 1.0f);
+    CHECK(lvl_half > 0.46f && lvl_half < 0.54f);
+    CHECK_EQ(pcm_rms_level(silence.data(), silence.size()), 0.0f);
+
+    CHECK_EQ(bridge.levels().microphone, 0.0f);
+    bridge.on_capture(half.data(), half.size());
+    CHECK(bridge.levels().microphone > 0.45f && bridge.levels().microphone < 0.55f);
+    CHECK_EQ(bridge.levels().remote, 0.0f);
+    bridge.on_remote(full.data(), 800);
+    CHECK(bridge.levels().remote > 0.4f);
+    bridge.on_ai_downlink(half.data(), 800, 8000);
+    CHECK(bridge.levels().ai > 0.45f && bridge.levels().ai < 0.55f);
+    // 打断清空 AI 播报电平
+    bridge.flush_ai();
+    CHECK_EQ(bridge.levels().ai, 0.0f);
+    CHECK(bridge.levels().microphone > 0.0f);  // 其他路不受影响
+    // 新通话 reset 清空全部电平
+    bridge.reset();
+    CHECK_EQ(bridge.levels().microphone, 0.0f);
+    CHECK_EQ(bridge.levels().remote, 0.0f);
+}
+
+TEST(mock_sip_dtmf_and_audio_devices) {
+    MockSipEngine engine;
+    engine.tick(0);
+    engine.upsert_account(audio_test_account(), "pw");
+    engine.tick(20);
+    engine.tick(40);
+    const std::string cid = engine.incoming_call("acc_1", "13800135621", "8001");
+    CHECK(engine.answer(cid));
+
+    // DTMF：仅接通态、合法字符（小写 a-d 归一为大写），记录按通话保存
+    CHECK(engine.send_dtmf(cid, "12#a0*D"));
+    CHECK_EQ(engine.sent_dtmf().size(), 1u);
+    CHECK_EQ(engine.sent_dtmf()[0].first, cid);
+    CHECK_EQ(engine.sent_dtmf()[0].second, std::string("12#A0*D"));
+    CHECK(!engine.send_dtmf(cid, ""));
+    CHECK(!engine.send_dtmf(cid, "12x"));
+    CHECK(!engine.send_dtmf(cid, std::string(33, '1')));
+    CHECK(!engine.send_dtmf("no-such-call", "1"));
+    CHECK(engine.set_hold(cid, true));
+    CHECK(!engine.send_dtmf(cid, "1"));  // 保持态不发送
+    CHECK(engine.set_hold(cid, false));
+    CHECK_EQ(engine.sent_dtmf().size(), 1u);
+
+    // 音频设备枚举/选择
+    const auto devs = engine.audio_devices();
+    CHECK_EQ(devs.size(), 4u);
+    CHECK(devs[0].is_default && devs[0].has_input && devs[0].has_output);
+    CHECK_EQ(engine.selected_input_device(), std::string("default"));
+    std::string err;
+    CHECK(engine.apply_audio_devices("0", "1", &err));
+    CHECK_EQ(engine.selected_input_device(), std::string("0"));
+    CHECK_EQ(engine.selected_output_device(), std::string("1"));
+    err.clear();
+    CHECK(!engine.apply_audio_devices("9", "default", &err));
+    CHECK(!err.empty());
+    err.clear();
+    CHECK(!engine.apply_audio_devices("default", "0", &err));  // 0 号仅输入，不可作输出
+    CHECK_EQ(engine.selected_input_device(), std::string("0"));  // 失败不改变原选择
+    CHECK(engine.apply_audio_devices("", "", &err));
+    CHECK_EQ(engine.selected_input_device(), std::string("default"));
+    CHECK_EQ(engine.selected_output_device(), std::string("default"));
+
+    // 设备回环自检：3 s 后完成并给出模拟输入电平
+    CHECK(engine.start_audio_test(3000));
+    CHECK(engine.audio_test_result().state == AudioTestState::Running);
+    CHECK(!engine.start_audio_test(3000));  // 运行中防重入
+    engine.tick(1000);
+    CHECK(engine.audio_test_result().state == AudioTestState::Running);
+    engine.tick(3100);
+    const auto tr = engine.audio_test_result();
+    CHECK(tr.state == AudioTestState::Done);
+    CHECK_EQ(tr.input_level_permille, 412);
+    CHECK(tr.output_played);
+    CHECK(engine.start_audio_test(500));
+    engine.tick(4000);
+    CHECK(engine.audio_test_result().state == AudioTestState::Done);
 }

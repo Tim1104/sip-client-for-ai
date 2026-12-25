@@ -6,8 +6,11 @@
 #include <vector>
 
 #include "core/time_util.h"
+#include "diagnostics/diag_bundle.h"
 #include "diagnostics/diag_log.h"
 #include "diagnostics/sip_pcap.h"
+#include "diagnostics/zip_writer.h"
+#include "transcription/transcript_store.h"
 #include "storage/database.h"
 #include "storage/settings.h"
 
@@ -274,4 +277,412 @@ TEST(sip_pcap_writer_and_feed_summary) {
     std::error_code ec;
     std::filesystem::remove_all(dir, ec);
     std::filesystem::remove_all(dir2, ec);
+}
+
+
+namespace {
+
+void put32(std::string* out, uint32_t v) {
+    for (int i = 0; i < 4; ++i) out->push_back(static_cast<char>((v >> (8 * i)) & 0xff));
+}
+void put16(std::string* out, uint16_t v) {
+    out->push_back(static_cast<char>(v & 0xff));
+    out->push_back(static_cast<char>((v >> 8) & 0xff));
+}
+// 构造与本模块一致的 pcap 字节（小端微秒）：pkts = {秒, 微秒}
+std::string make_pcap(const std::vector<std::pair<uint32_t, uint32_t>>& pkts) {
+    std::string out;
+    put32(&out, 0xa1b2c3d4u);
+    put16(&out, 2);
+    put16(&out, 4);
+    put32(&out, 0);
+    put32(&out, 0);
+    put32(&out, 65535);
+    put32(&out, 1);
+    for (const auto& p : pkts) {
+        put32(&out, p.first);
+        put32(&out, p.second);
+        put32(&out, 8);
+        put32(&out, 8);
+        out.append("12345678");
+    }
+    return out;
+}
+void write_text(const std::string& path, const std::string& text) {
+    std::filesystem::create_directories(std::filesystem::path(path).parent_path());
+    std::ofstream f(path, std::ios::binary);
+    f << text;
+}
+
+}  // namespace
+
+TEST(zip_writer_roundtrip) {
+    const std::string dir = diag_tmp("zip");
+    const std::string path = (std::filesystem::path(dir) / "bundle.zip").string();
+    std::vector<ZipEntry> entries = {
+        {"manifest.json", "{\"schema\":1}\n"},
+        {"logs/中文日志.log", "line1\nline2\n"},
+        {"empty.bin", ""},
+    };
+    std::string err;
+    CHECK(write_zip_file(path, entries, &err));
+    CHECK(err.empty());
+    CHECK(std::filesystem::file_size(path) > 0);
+    std::vector<ZipEntry> back;
+    CHECK(read_zip_file(path, &back, &err));
+    CHECK_EQ(back.size(), static_cast<size_t>(3));
+    if (back.size() == 3) {
+        CHECK_EQ(back[0].name, std::string("manifest.json"));
+        CHECK_EQ(back[0].data, std::string("{\"schema\":1}\n"));
+        CHECK_EQ(back[1].name, std::string("logs/中文日志.log"));
+        CHECK_EQ(back[1].data, std::string("line1\nline2\n"));
+        CHECK_EQ(back[2].name, std::string("empty.bin"));
+        CHECK(back[2].data.empty());
+    }
+    // 空列表也可写出可读 zip
+    std::vector<ZipEntry> none;
+    std::vector<ZipEntry> back2;
+    CHECK(write_zip_file(path, none, &err));
+    CHECK(read_zip_file(path, &back2, &err));
+    CHECK(back2.empty());
+    // 不可写路径报错
+    CHECK(!write_zip_file((std::filesystem::path(dir) / "no-such-dir" / "x.zip").string(), entries, &err));
+    CHECK(!err.empty());
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+}
+
+TEST(diag_bundle_sanitize_and_mask) {
+    Json s = Json::object();
+    Json ai = Json::object();
+    ai["api_key_ref"] = "keychain://ai.api_key";
+    ai["api_key"] = "sk-secret";
+    ai["endpoint"] = "wss://x/realtime";
+    ai["note"] = "Authorization Bearer abc.def.ghi done";
+    Json mail = Json::object();
+    mail["pass_ref"] = "keychain://mail.smtp.pass";
+    mail["password"] = "p@ss";
+    mail["smtp_host"] = "smtp.example.com";
+    Json tel = Json::object();
+    tel["node_token_ref"] = "keychain://relay.node_token";
+    tel["node_token"] = "tok";
+    Json arr = Json::array();
+    arr.push_back(Json("plain"));
+    s["ai"] = ai;
+    s["mail"] = mail;
+    s["telemetry"] = tel;
+    s["list"] = arr;
+    s["secret"] = "top";
+    const Json out = sanitize_settings_for_diag(s);
+    CHECK(out.is_object());
+    const Json* oai = out.find("ai");
+    CHECK(oai && oai->is_object());
+    if (oai && oai->is_object()) {
+        CHECK(oai->find("api_key") == nullptr);
+        CHECK(oai->find("api_key_ref") != nullptr);
+        CHECK(oai->find("api_key_ref")->as_string() == "keychain://ai.api_key");
+        const Json* note = oai->find("note");
+        CHECK(note != nullptr);
+        if (note) CHECK(note->as_string().find("abc.def.ghi") == std::string::npos);
+        CHECK(oai->find("endpoint")->as_string() == "wss://x/realtime");
+    }
+    const Json* omail = out.find("mail");
+    CHECK(omail && omail->find("password") == nullptr && omail->find("pass_ref") != nullptr);
+    const Json* otel = out.find("telemetry");
+    CHECK(otel && otel->find("node_token") == nullptr && otel->find("node_token_ref") != nullptr);
+    CHECK(out.find("secret") == nullptr);
+    CHECK(out.find("list") && out.find("list")->is_array() && out.find("list")->items()[0].as_string() == "plain");
+
+    CHECK_EQ(mask_ip_for_sysinfo("192.168.1.25"), std::string("192.168.*.*"));
+    CHECK_EQ(mask_ip_for_sysinfo("10.0.0.1"), std::string("10.0.*.*"));
+    CHECK_EQ(mask_ip_for_sysinfo("127.0.0.1"), std::string("127.0.0.1"));
+    CHECK_EQ(mask_ip_for_sysinfo("::1"), std::string("::1"));
+    CHECK_EQ(mask_ip_for_sysinfo("2001:db8:85a3::8a2e:370:7334"), std::string("2001:db8::*"));
+    CHECK_EQ(mask_ip_for_sysinfo(""), std::string(""));
+    CHECK_EQ(mask_ip_for_sysinfo("bogus"), std::string("*"));
+}
+
+TEST(diag_bundle_pcap_window) {
+    const std::string all = make_pcap({{1000, 0}, {2000, 500000}, {3000, 0}});
+    int pkts = -1;
+    const std::string filtered = pcap_filter_window(all, 1500000, 2500900, &pkts);
+    CHECK_EQ(pkts, 1);
+    CHECK_EQ(filtered.size(), static_cast<size_t>(24 + 16 + 8));
+    CHECK_EQ(rd32(filtered, 24), 2000u);
+    CHECK_EQ(rd32(filtered, 28), 500000u);
+    int pkts_all = 0;
+    const std::string kept = pcap_filter_window(all, 0, 0, &pkts_all);
+    CHECK_EQ(pkts_all, 3);
+    CHECK_EQ(kept.size(), all.size());
+    int pkts_none = 0;
+    const std::string zero = pcap_filter_window(all, 9000, 10000, &pkts_none);
+    CHECK_EQ(pkts_none, 0);
+    CHECK_EQ(zero.size(), static_cast<size_t>(24));
+    int pkts_bad = 0;
+    CHECK(pcap_filter_window("short", 0, 0, &pkts_bad).empty());
+    // 非本格式 magic 不处理
+    std::string big_endian = all;
+    big_endian[0] = static_cast<char>(0xa1);
+    big_endian[1] = static_cast<char>(0xb2);
+    big_endian[2] = static_cast<char>(0xc3);
+    big_endian[3] = static_cast<char>(0xd4);
+    CHECK(pcap_filter_window(big_endian, 0, 0, &pkts_bad).empty());
+
+    // diag 包名格式
+    const std::string nm = diag_bundle_name(1766620000000LL);
+    CHECK(nm.rfind("diag-", 0) == 0);
+    CHECK(nm.size() == std::string("diag-YYYYMMDD-HHMMSS.zip").size());
+    CHECK(nm.substr(nm.size() - 4) == ".zip");
+}
+
+TEST(diag_bundle_manual_and_single_call) {
+    const std::string dir = diag_tmp("bundle");
+    write_text((std::filesystem::path(dir) / "calldesk-20261225.log").string(), "line-a\n");
+    write_text((std::filesystem::path(dir) / "ignored.log").string(), "skip\n");
+    write_text((std::filesystem::path(dir) / "incidents" / "inc-20261225-100000" / "calldesk-20261225.log").string(),
+               "incident\n");
+    const std::string pcap_bytes = make_pcap({{1, 0}, {3, 0}, {5, 0}});
+    write_text((std::filesystem::path(dir) / "pcap" / "sip-20261225-1045.pcap").string(), pcap_bytes);
+
+    Json settings = Json::object();
+    Json mail = Json::object();
+    mail["password"] = "p@ss";
+    mail["pass_ref"] = "keychain://mail.smtp.pass";
+    settings["mail"] = mail;
+    Json sysinfo = Json::object();
+    sysinfo["os"] = "TestOS";
+
+    const int64_t now = 1766620000000LL;
+    BundleRequest req;
+    req.reason = "manual";
+    req.now_ms = now;
+    req.diag_dir = dir;
+    req.app_version = "1.0.0";
+    req.build = "20261225";
+    req.node_name = "坐席 8001";
+    req.instance_id = "inst-1";
+    req.sip_capture_on = true;
+    req.debug_log_on = true;
+    req.settings_snapshot = settings;
+    req.sysinfo = sysinfo;
+    req.recent_entries = {{now - 5000, LogLevel::Info, "app", "recent-in-memory"}};
+    const BundleResult res = build_diag_bundle(req);
+    CHECK(res.ok);
+    CHECK(res.error.empty());
+    CHECK_EQ(res.zip_name, diag_bundle_name(now));
+    CHECK(std::filesystem::exists(res.path));
+    CHECK(res.size_bytes > 0);
+    CHECK_EQ(res.log_files, 1);
+    CHECK(res.log_bytes == std::string("line-a\n").size());
+    CHECK_EQ(res.incident_dirs, 1);
+    CHECK_EQ(res.pcap_files, 1);
+    CHECK_EQ(res.pcap_packets, 3);
+
+    std::vector<ZipEntry> entries;
+    std::string err;
+    CHECK(read_zip_file(res.path, &entries, &err));
+    auto find_entry = [&entries](const std::string& name) -> const ZipEntry* {
+        for (const auto& e : entries)
+            if (e.name == name) return &e;
+        return nullptr;
+    };
+    const ZipEntry* manifest = find_entry("manifest.json");
+    CHECK(manifest != nullptr);
+    Json man;
+    CHECK(manifest != nullptr && Json::parse(manifest->data, man));
+    CHECK(man.is_object());
+    if (man.is_object()) {
+        CHECK(man.find("schema") && man.find("schema")->as_int() == 1);
+        CHECK(man.find("reason") && man.find("reason")->as_string() == "manual");
+        CHECK(man.find("single_call") && !man.find("single_call")->as_bool());
+        CHECK(man.find("node_name") && man.find("node_name")->as_string() == "坐席 8001");
+        CHECK(man.find("instance_id") && man.find("instance_id")->as_string() == "inst-1");
+        const Json* sum = man.find("summary");
+        CHECK(sum && sum->find("log_files") && sum->find("log_files")->as_int() == 1);
+        CHECK(sum && sum->find("pcap_packets")->as_int() == 3);
+        const Json* files = man.find("files");
+        CHECK(files && files->is_array() && files->items().size() >= 6);
+    }
+    const ZipEntry* cfg = find_entry("config.json");
+    CHECK(cfg != nullptr);
+    if (cfg) {
+        Json c;
+        CHECK(Json::parse(cfg->data, c));
+        CHECK(c.is_object());
+        if (c.is_object()) {
+            const Json* m = c.find("mail");
+            CHECK(m && m->is_object());
+            if (m && m->is_object()) {
+                CHECK(m->find("password") == nullptr);
+                CHECK(m->find("pass_ref") != nullptr);
+            }
+        }
+    }
+    const ZipEntry* si = find_entry("sysinfo.json");
+    CHECK(si != nullptr);
+    if (si) {
+        Json j;
+        CHECK(Json::parse(si->data, j));
+        CHECK(j.is_object() && j.find("app_version") && j.find("app_version")->as_string() == "1.0.0");
+        CHECK(j.find("os") && j.find("os")->as_string() == "TestOS");
+    }
+    CHECK(find_entry("logs/calldesk-20261225.log") != nullptr);
+    CHECK(find_entry("logs/ignored.log") == nullptr);
+    CHECK(find_entry("logs/debug.log") == nullptr);  // 磁盘日志存在时不回退内存缓冲
+    CHECK(find_entry("incidents/inc-20261225-100000/calldesk-20261225.log") != nullptr);
+    CHECK(find_entry("pcap/sip-20261225-1045.pcap") != nullptr);
+
+    // 同一秒再次导出：追加 -2 后缀
+    const BundleResult res2 = build_diag_bundle(req);
+    CHECK(res2.ok);
+    CHECK(res2.zip_name != res.zip_name);
+    CHECK(res2.zip_name.find("-2.zip") != std::string::npos);
+
+    // ---- 单通导出：时间窗裁剪日志 / AI 事件 / 转写 / pcap ----
+    BundleRequest call;
+    call.reason = "call";
+    call.single_call = true;
+    call.now_ms = now;
+    call.diag_dir = dir;
+    call.app_version = "1.0.0";
+    call.from_ms = 1500;
+    call.to_ms = 3500;
+    call.call_id = "sip-call-1";
+    call.record_id = "c-0001";
+    call.number = "13800138000";
+    call.transcript_text = "1\n00:00:00,000 --> 00:00:02,000\nAI：您好\n";
+    call.transcript_segments = 1;
+    call.settings_snapshot = settings;
+    call.sysinfo = sysinfo;
+    call.recent_entries = {
+        {1000, LogLevel::Info, "sip", "REGISTER out-of-window"},
+        {2000, LogLevel::Info, "sip", "INVITE in-window"},
+        {2500, LogLevel::Info, "ai", "ws send 12 bytes"},
+        {3000, LogLevel::Warn, "asr", "partial transcript"},
+        {4000, LogLevel::Info, "sip", "BYE out-of-window"},
+    };
+    const BundleResult cres = build_diag_bundle(call);
+    CHECK(cres.ok);
+    CHECK_EQ(cres.log_files, 1);
+    CHECK_EQ(cres.ai_events, 2);
+    CHECK_EQ(cres.pcap_files, 1);
+    CHECK_EQ(cres.pcap_packets, 1);
+    std::vector<ZipEntry> cent;
+    CHECK(read_zip_file(cres.path, &cent, &err));
+    auto cfind = [&cent](const std::string& name) -> const ZipEntry* {
+        for (const auto& e : cent)
+            if (e.name == name) return &e;
+        return nullptr;
+    };
+    const ZipEntry* clog = cfind("logs/call.log");
+    CHECK(clog != nullptr);
+    if (clog) {
+        CHECK(clog->data.find("INVITE in-window") != std::string::npos);
+        CHECK(clog->data.find("ws send 12 bytes") != std::string::npos);
+        CHECK(clog->data.find("out-of-window") == std::string::npos);
+    }
+    const ZipEntry* cai = cfind("ai/ws_events.log");
+    CHECK(cai != nullptr);
+    if (cai) {
+        CHECK(cai->data.find("ws send 12 bytes") != std::string::npos);
+        CHECK(cai->data.find("partial transcript") != std::string::npos);
+        CHECK(cai->data.find("INVITE") == std::string::npos);
+    }
+    const ZipEntry* ctr = cfind("transcript.txt");
+    CHECK(ctr != nullptr && ctr->data == call.transcript_text);
+    const ZipEntry* cpcap = cfind("pcap/sip-20261225-1045.pcap");
+    CHECK(cpcap != nullptr);
+    if (cpcap) {
+        CHECK_EQ(cpcap->data.size(), static_cast<size_t>(24 + 16 + 8));
+        CHECK_EQ(rd32(cpcap->data, 24), 3u);
+    }
+    const ZipEntry* cman = cfind("manifest.json");
+    CHECK(cman != nullptr);
+    if (cman) {
+        Json m;
+        CHECK(Json::parse(cman->data, m));
+        CHECK(m.is_object());
+        if (m.is_object()) {
+            CHECK(m.find("single_call") && m.find("single_call")->as_bool());
+            CHECK(m.find("call_id") && m.find("call_id")->as_string() == "sip-call-1");
+            CHECK(m.find("record_id") && m.find("record_id")->as_string() == "c-0001");
+            CHECK(m.find("transcript_segments") && m.find("transcript_segments")->as_int() == 1);
+            const Json* w = m.find("window");
+            CHECK(w && w->is_object() && w->find("from") && w->find("to"));
+            const Json* sum = m.find("summary");
+            CHECK(sum && sum->find("ai_events")->as_int() == 2);
+        }
+    }
+    // 单通：无磁盘日志/时间窗无命中时 logs/call.log 仍存在（可能为空）
+    BundleRequest none = call;
+    none.from_ms = 9000;
+    none.to_ms = 9500;
+    none.recent_entries.clear();
+    none.max_pcap_bytes = 1;  // 预算极小：不纳入 pcap
+    const BundleResult nres = build_diag_bundle(none);
+    CHECK(nres.ok);
+    CHECK_EQ(nres.pcap_files, 0);
+    CHECK_EQ(nres.ai_events, 0);
+    std::vector<ZipEntry> nent;
+    CHECK(read_zip_file(nres.path, &nent, &err));
+    bool has_empty_call_log = false;
+    for (const auto& e : nent) {
+        if (e.name == "logs/call.log" && e.data.empty()) has_empty_call_log = true;
+    }
+    CHECK(has_empty_call_log);
+
+    // 空目录字段校验
+    BundleRequest bad;
+    bad.diag_dir = "";
+    const BundleResult bres = build_diag_bundle(bad);
+    CHECK(!bres.ok);
+    CHECK(!bres.error.empty());
+
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
+}
+
+TEST(transcript_export_txt_and_srt) {
+    CHECK_EQ(srt_timestamp(0.0), std::string("00:00:00,000"));
+    CHECK_EQ(srt_timestamp(3661.5), std::string("01:01:01,500"));
+    CHECK_EQ(srt_timestamp(-3.0), std::string("00:00:00,000"));
+    CHECK_EQ(srt_timestamp(59.9996), std::string("00:01:00,000"));
+
+    Transcript tr;
+    tr.segments.push_back({0.0, "ai", "您好，请出示身份证310101199001011234"});
+    tr.segments.push_back({1.25, "customer", "我的邮箱 a@b.com，也可以看 https://example.com/help"});
+    tr.segments.push_back({2.5, "agent", "已为您登记"});
+
+    const std::string txt = format_transcript_txt(tr, "通话记录 c-1 转写", false);
+    CHECK(txt.find("通话记录 c-1 转写") == 0);
+    CHECK(txt.find("[00:00] AI：您好，请出示身份证310101199001011234") != std::string::npos);
+    CHECK(txt.find("[00:01] 客户：我的邮箱 a@b.com，也可以看 https://example.com/help") != std::string::npos);
+    CHECK(txt.find("[00:02] 人工：已为您登记") != std::string::npos);
+    const std::string masked = format_transcript_txt(tr, "T", true);
+    CHECK(masked.find("310101199001011234") == std::string::npos);
+    CHECK(masked.find("3101**********1234") != std::string::npos);
+    CHECK(masked.find("a@b.com") == std::string::npos);
+    CHECK(masked.find("[邮箱]") != std::string::npos);
+    CHECK(masked.find("https://example.com/help") == std::string::npos);
+    CHECK(masked.find("[链接]") != std::string::npos);
+    CHECK(masked.find("，也可以看") != std::string::npos);
+
+    const std::string srt = format_transcript_srt(tr, false);
+    CHECK(srt.rfind("1\n00:00:00,000 --> 00:00:01,250\nAI：您好，请出示身份证310101199001011234\n\n", 0) == 0);
+    CHECK(srt.find("2\n00:00:01,250 --> 00:00:02,500\n客户：我的邮箱 a@b.com，也可以看 https://example.com/help\n\n") != std::string::npos);
+    CHECK(srt.find("3\n00:00:02,500 --> 00:00:05,000\n人工：已为您登记\n\n") != std::string::npos);
+    const std::string srt_masked = format_transcript_srt(tr, true);
+    CHECK(srt_masked.find("310101199001011234") == std::string::npos);
+    CHECK(srt_masked.find("a@b.com") == std::string::npos);
+    CHECK(srt_masked.find("example.com/help") == std::string::npos);
+    CHECK(srt_masked.find("AI：您好") != std::string::npos);
+    // 无脱敏开关关闭时原样输出
+    Transcript plain;
+    plain.segments.push_back({0.0, "customer", "邮箱 x@y.cn"});
+    CHECK_EQ(format_transcript_srt(plain, false).find("x@y.cn") != std::string::npos, true);
+    CHECK_EQ(format_transcript_txt(plain, "T", false).find("x@y.cn") != std::string::npos, true);
+
+    Transcript empty;
+    CHECK(format_transcript_srt(empty, false).empty());
+    CHECK_EQ(format_transcript_txt(empty, "标题", false), std::string("标题\n\n"));
 }

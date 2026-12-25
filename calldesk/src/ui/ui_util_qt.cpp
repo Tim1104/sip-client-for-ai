@@ -3,12 +3,27 @@
 
 #include <QDateTime>
 #include <QFile>
+#include <QHostAddress>
+#include <QNetworkAddressEntry>
+#include <QNetworkInterface>
+#include <QStorageInfo>
 #include <QStyle>
+#include <QSysInfo>
+#include <QThread>
 #include <QWidget>
 
+#include "app/app_controller.h"
 #include "core/format.h"
 #include "core/time_util.h"
+#include "diagnostics/diag_bundle.h"
+#include "diagnostics/zip_writer.h"
 #include "ui/ui_kit_qt.h"
+
+#if defined(__APPLE__)
+#include <sys/sysctl.h>
+#elif defined(__linux__)
+#include <fstream>
+#endif
 
 namespace calldesk::ui {
 
@@ -176,107 +191,96 @@ void set_visible(QWidget* w, bool on) {
 
 // ---------------- ZIP (stored) ----------------
 
-namespace {
-
-uint32_t crc32_of(const QByteArray& data) {
-    static uint32_t table[256];
-    static bool init = false;
-    if (!init) {
-        for (uint32_t i = 0; i < 256; ++i) {
-            uint32_t c = i;
-            for (int k = 0; k < 8; ++k) c = (c & 1) ? (0xEDB88320u ^ (c >> 1)) : (c >> 1);
-            table[i] = c;
-        }
-        init = true;
-    }
-    uint32_t c = 0xFFFFFFFFu;
-    for (int i = 0; i < data.size(); ++i)
-        c = table[(c ^ static_cast<unsigned char>(data.at(i))) & 0xFF] ^ (c >> 8);
-    return c ^ 0xFFFFFFFFu;
-}
-
-void put16(QByteArray& b, uint32_t v) {
-    b.append(static_cast<char>(v & 0xFF));
-    b.append(static_cast<char>((v >> 8) & 0xFF));
-}
-void put32(QByteArray& b, uint32_t v) {
-    b.append(static_cast<char>(v & 0xFF));
-    b.append(static_cast<char>((v >> 8) & 0xFF));
-    b.append(static_cast<char>((v >> 16) & 0xFF));
-    b.append(static_cast<char>((v >> 24) & 0xFF));
-}
-
-}  // namespace
-
 bool write_zip(const QString& path, const QList<QPair<QString, QByteArray>>& entries, QString* error) {
-    const QDateTime now = QDateTime::currentDateTime();
-    const QDate d = now.date();
-    const QTime t = now.time();
-    const uint32_t dos_date = static_cast<uint32_t>(((d.year() - 1980) << 9) | (d.month() << 5) | d.day());
-    const uint32_t dos_time = static_cast<uint32_t>((t.hour() << 11) | (t.minute() << 5) | (t.second() / 2));
-
-    QByteArray out;
-    QByteArray central;
+    std::vector<diagnostics::ZipEntry> list;
+    list.reserve(static_cast<size_t>(entries.size()));
     for (const auto& e : entries) {
-        const QByteArray name = e.first.toUtf8();
-        const QByteArray& data = e.second;
-        const uint32_t crc = crc32_of(data);
-        const uint32_t offset = static_cast<uint32_t>(out.size());
-        put32(out, 0x04034b50u);
-        put16(out, 20);
-        put16(out, 0x0800);  // UTF-8 names
-        put16(out, 0);
-        put16(out, dos_time);
-        put16(out, dos_date);
-        put32(out, crc);
-        put32(out, static_cast<uint32_t>(data.size()));
-        put32(out, static_cast<uint32_t>(data.size()));
-        put16(out, static_cast<uint32_t>(name.size()));
-        put16(out, 0);
-        out.append(name);
-        out.append(data);
-
-        put32(central, 0x02014b50u);
-        put16(central, 20);
-        put16(central, 20);
-        put16(central, 0x0800);
-        put16(central, 0);
-        put16(central, dos_time);
-        put16(central, dos_date);
-        put32(central, crc);
-        put32(central, static_cast<uint32_t>(data.size()));
-        put32(central, static_cast<uint32_t>(data.size()));
-        put16(central, static_cast<uint32_t>(name.size()));
-        put16(central, 0);
-        put16(central, 0);
-        put16(central, 0);
-        put16(central, 0);
-        put32(central, 0);
-        put32(central, offset);
-        central.append(name);
+        diagnostics::ZipEntry z;
+        z.name = e.first.toUtf8().toStdString();
+        z.data = e.second.toStdString();
+        list.push_back(std::move(z));
     }
-    const uint32_t cd_offset = static_cast<uint32_t>(out.size());
-    out.append(central);
-    put32(out, 0x06054b50u);
-    put16(out, 0);
-    put16(out, 0);
-    put16(out, static_cast<uint32_t>(entries.size()));
-    put16(out, static_cast<uint32_t>(entries.size()));
-    put32(out, static_cast<uint32_t>(central.size()));
-    put32(out, cd_offset);
-    put16(out, 0);
-
-    QFile f(path);
-    if (!f.open(QIODevice::WriteOnly)) {
-        if (error) *error = f.errorString();
+    std::string err;
+    if (!diagnostics::write_zip_file(path.toUtf8().toStdString(), list, &err)) {
+        if (error) *error = QString::fromStdString(err);
         return false;
     }
-    if (f.write(out) != out.size()) {
-        if (error) *error = f.errorString();
-        return false;
-    }
-    f.close();
     return true;
+}
+
+Json collect_sysinfo(AppController& ctrl) {
+    Json info = Json::object();
+    info["os"] = ss(QSysInfo::prettyProductName());
+    info["kernel"] = ss(QSysInfo::kernelVersion());
+    info["kernel_type"] = ss(QSysInfo::kernelType());
+    info["product_type"] = ss(QSysInfo::productType());
+    info["cpu_arch"] = ss(QSysInfo::currentCpuArchitecture());
+    info["cpu_count"] = QThread::idealThreadCount();
+
+    int64_t mem_mb = 0;
+#if defined(__APPLE__)
+    int64_t mem_bytes = 0;
+    size_t len = sizeof(mem_bytes);
+    if (sysctlbyname("hw.memsize", &mem_bytes, &len, nullptr, 0) == 0 && mem_bytes > 0) {
+        mem_mb = mem_bytes / (1024 * 1024);
+    }
+#elif defined(__linux__)
+    {
+        std::ifstream f("/proc/meminfo");
+        std::string key;
+        long long kb = 0;
+        std::string unit;
+        if (f >> key >> kb >> unit && key == "MemTotal:") mem_mb = kb / 1024;
+    }
+#endif
+    if (mem_mb > 0) info["memory_total_mb"] = mem_mb;
+
+    Json disks = Json::array();
+    for (const QStorageInfo& st : QStorageInfo::mountedVolumes()) {
+        if (!st.isValid() || !st.isReady() || st.bytesTotal() <= 0) continue;
+        const QString dev = st.device();
+        if (!dev.startsWith(QStringLiteral("/dev/"))) continue;  // 仅物理/块设备（跳过 map/overlay 等）
+        Json d = Json::object();
+        d["mount"] = ss(st.rootPath());
+        d["fs"] = ss(QString::fromUtf8(st.fileSystemType()));
+        d["total_mb"] = static_cast<int64_t>(st.bytesTotal() / (1024 * 1024));
+        d["free_mb"] = static_cast<int64_t>(st.bytesAvailable() / (1024 * 1024));
+        disks.push_back(d);
+    }
+    info["disks"] = disks;
+
+    Json ifaces = Json::array();
+    for (const QNetworkInterface& ni : QNetworkInterface::allInterfaces()) {
+        Json it = Json::object();
+        it["name"] = ss(ni.name());
+        it["up"] = ni.flags().testFlag(QNetworkInterface::IsUp);
+        it["loopback"] = ni.flags().testFlag(QNetworkInterface::IsLoopBack);
+        Json addrs = Json::array();
+        for (const QNetworkAddressEntry& ae : ni.addressEntries()) {
+            const QHostAddress ha = ae.ip();
+            if (ha.protocol() != QAbstractSocket::IPv4Protocol &&
+                ha.protocol() != QAbstractSocket::IPv6Protocol) {
+                continue;
+            }
+            addrs.push_back(Json(diagnostics::mask_ip_for_sysinfo(ss(ha.toString()))));
+        }
+        it["addresses"] = addrs;
+        ifaces.push_back(it);
+    }
+    info["network_interfaces"] = ifaces;
+
+    Json devs = Json::array();
+    for (const auto& d : ctrl.audio_devices()) {
+        Json o = Json::object();
+        o["id"] = d.id;
+        o["name"] = d.name;
+        o["input"] = d.has_input;
+        o["output"] = d.has_output;
+        o["default"] = d.is_default;
+        devs.push_back(o);
+    }
+    info["audio_devices"] = devs;
+    return info;
 }
 
 }  // namespace calldesk::ui

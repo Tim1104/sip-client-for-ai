@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <cmath>
 #include <cstdarg>
 #include <cstdint>
 #include <condition_variable>
@@ -239,6 +240,31 @@ private:
     bool primed_ = false;
 };
 
+// 测试音源：设备自检时向扬声器输出 1 kHz 正弦（16 kHz 单声道，约 -12 dBFS）
+class ToneSourcePort : public pj::AudioMediaPort {
+public:
+    void onFrameRequested(pj::MediaFrame& frame) override {
+        const size_t cap_samples = frame.size / 2;
+        if (cap_samples == 0) {
+            frame.type = PJMEDIA_FRAME_TYPE_NONE;
+            frame.buf.clear();
+            return;
+        }
+        std::vector<int16_t> out(cap_samples);
+        for (size_t i = 0; i < cap_samples; ++i) {
+            out[i] = static_cast<int16_t>(8192.0 * std::sin(2.0 * 3.14159265358979323846 * 1000.0 *
+                                                             static_cast<double>(phase_) / kConfClockRate));
+            phase_ = (phase_ + 1) % static_cast<unsigned>(kConfClockRate);
+        }
+        frame.type = PJMEDIA_FRAME_TYPE_AUDIO;
+        frame.buf.resize(cap_samples * sizeof(int16_t));
+        std::memcpy(frame.buf.data(), out.data(), cap_samples * sizeof(int16_t));
+    }
+
+private:
+    unsigned phase_ = 0;
+};
+
 // 单通话的媒体端口集合（由 PjsipCall 持有；handle_media_state 在 pjsua 线程创建/接线）
 struct CallAudio {
     TapSinkPort* cap_port = nullptr;       // 本地麦 tap → 录音左声道
@@ -278,6 +304,21 @@ struct PjsipEngine::Impl {
     std::map<int, int> transport_ids;  // (int)Transport -> pjsua transport id
     std::atomic<int> active_primary{0};
 
+    // 音频设备选择与回环自检（仅主线程访问）
+    struct DeviceTest {
+        bool active = false;
+        int64_t end_ms = 0;
+        ToneSourcePort* tone = nullptr;
+        TapSinkPort* tap = nullptr;
+        pj::AudioMedia play_dev;
+        pj::AudioMedia cap_dev;
+        bool wired = false;
+        SipAudioTestResult result;
+    };
+    DeviceTest audio_test;
+    std::string sel_input = "default";
+    std::string sel_output = "default";
+
     bool init();
     void shutdown();
 
@@ -298,6 +339,8 @@ struct PjsipEngine::Impl {
     void release_call_audio(PjsipCall* call);
     void update_uplink(PjsipCall* call);
     void drain_audio();
+    void poll_audio_test();
+    void release_audio_test();
 
     std::shared_ptr<AccountEntry> find_account(const std::string& id);
     CallEntry* find_call(const std::string& id);
@@ -446,6 +489,7 @@ void PjsipEngine::Impl::shutdown() {
             accounts.clear();
         }
         // 释放 pjsua2 包装对象（已结束的通话 + 咨询通话）
+        release_audio_test();
         std::lock_guard<std::mutex> lk(retired_mtx);
         for (auto& kv : calls) {
             if (kv.second.call) {
@@ -847,6 +891,46 @@ void PjsipEngine::Impl::drain_audio() {
             audio_listener->on_sip_remote_audio(entry.info.call_id, rem.data(), rem.size());
         }
     }
+}
+
+void PjsipEngine::Impl::release_audio_test() {
+    DeviceTest& t = audio_test;
+    if (t.wired) {
+        try {
+            if (t.tone) t.tone->stopTransmit(t.play_dev);
+        } catch (...) {
+        }
+        try {
+            if (t.tap) t.cap_dev.stopTransmit(*t.tap);
+        } catch (...) {
+        }
+        t.wired = false;
+    }
+    delete t.tone;  // ~AudioMediaPort 从会议桥注销端口
+    delete t.tap;
+    t.tone = nullptr;
+    t.tap = nullptr;
+    t.active = false;
+}
+
+void PjsipEngine::Impl::poll_audio_test() {
+    DeviceTest& t = audio_test;
+    if (!t.active || now_ms < t.end_ms) return;
+    std::vector<int16_t> cap;
+    if (t.tap) t.tap->take(cap);
+    release_audio_test();
+    int level = -1;
+    if (!cap.empty()) {
+        double sum = 0.0;
+        for (int16_t s : cap) sum += static_cast<double>(s) * static_cast<double>(s);
+        const double rms = std::sqrt(sum / static_cast<double>(cap.size()));
+        // 满幅 1 kHz 正弦 RMS≈23170 → 1000‰；超过按 1000 封顶
+        level = static_cast<int>(std::min(1000.0, rms / 23170.0 * 1000.0));
+    }
+    t.result.state = AudioTestState::Done;
+    t.result.input_level_permille = level;
+    t.result.output_played = true;
+    t.result.error.clear();
 }
 
 void PjsipEngine::Impl::handle_transfer_status(PjsipCall* call,
@@ -1599,6 +1683,170 @@ void PjsipEngine::set_uplink_suppressed(const std::string& call_id, bool suppres
     impl_->update_uplink(entry->call);
 }
 
+bool PjsipEngine::send_dtmf(const std::string& call_id, const std::string& digits) {
+    if (!impl_ || !is_valid_dtmf_digits(digits)) return false;
+    CallEntry* entry = impl_->find_call(call_id);
+    if (!entry || !entry->call) return false;
+    if (entry->info.state != CallState::Connected) return false;  // 仅接通态发送，保持/转接中拒绝
+    const std::string d = normalize_dtmf_digits(digits);
+    try {
+        // RFC 2833（telephone-event/8000）优先；对端未协商时回退 pjsua 默认方式（SIP INFO / 带内）
+        pj::CallSendDtmfParam param;
+        param.method = PJSUA_DTMF_METHOD_RFC2833;
+        param.digits = d;
+        try {
+            entry->call->sendDtmf(param);
+        } catch (pj::Error&) {
+            entry->call->dialDtmf(d);
+        }
+        sip_log("dtmf sent call=%s digits=%s", call_id.c_str(), d.c_str());
+        return true;
+    } catch (pj::Error& e) {
+        sip_log("send dtmf failed: %s", e.info().c_str());
+        return false;
+    }
+}
+
+std::vector<SipAudioDevice> PjsipEngine::audio_devices() const {
+    std::vector<SipAudioDevice> out;
+    out.push_back(SipAudioDevice{"default", "系统默认设备", true, true, true});
+    if (!impl_ || !impl_->ready || !impl_->audio_enabled) return out;
+    try {
+        const pj::AudioDevInfoVector2 devs = impl_->ep->audDevManager().enumDev2();
+        for (const auto& d : devs) {
+            SipAudioDevice x;
+            x.id = std::to_string(static_cast<int>(d.id));
+            x.name = d.name.empty() ? ("音频设备 #" + x.id) : d.name;
+            x.has_input = d.inputCount > 0;
+            x.has_output = d.outputCount > 0;
+            if (!x.has_input && !x.has_output) continue;
+            out.push_back(x);
+        }
+    } catch (pj::Error& e) {
+        sip_log("enum audio devices failed: %s", e.info().c_str());
+    }
+    return out;
+}
+
+bool PjsipEngine::apply_audio_devices(const std::string& input_id, const std::string& output_id,
+                                      std::string* error) {
+    if (!impl_ || !impl_->ready) {
+        if (error) *error = "SIP 引擎未就绪";
+        return false;
+    }
+    const std::string in = input_id.empty() ? "default" : input_id;
+    const std::string out = output_id.empty() ? "default" : output_id;
+    if (!impl_->audio_enabled) {
+        // 无声卡联调模式：仅记录选择
+        impl_->sel_input = in;
+        impl_->sel_output = out;
+        return true;
+    }
+    try {
+        pj::AudDevManager& mgr = impl_->ep->audDevManager();
+        const pj::AudioDevInfoVector2 devs = mgr.enumDev2();
+        auto resolve = [&devs](const std::string& id, bool want_input, int def_dev, int* dev_out,
+                               std::string* err) -> bool {
+            if (id == "default") {
+                *dev_out = def_dev;
+                return true;
+            }
+            int idx = -1;
+            try {
+                size_t used = 0;
+                idx = std::stoi(id, &used);
+                if (used != id.size()) idx = -1;
+            } catch (...) {
+                idx = -1;
+            }
+            if (idx < 0) {
+                if (err) *err = "音频设备编号无效";
+                return false;
+            }
+            for (const auto& d : devs) {
+                if (static_cast<int>(d.id) != idx) continue;
+                if (want_input && d.inputCount == 0) {
+                    if (err) *err = "所选设备不支持录音输入";
+                    return false;
+                }
+                if (!want_input && d.outputCount == 0) {
+                    if (err) *err = "所选设备不支持播放输出";
+                    return false;
+                }
+                *dev_out = idx;
+                return true;
+            }
+            if (err) *err = "音频设备不存在（可能已拔出）";
+            return false;
+        };
+        int cap_dev = PJMEDIA_AUD_DEFAULT_CAPTURE_DEV;
+        int play_dev = PJMEDIA_AUD_DEFAULT_PLAYBACK_DEV;
+        if (!resolve(in, true, PJMEDIA_AUD_DEFAULT_CAPTURE_DEV, &cap_dev, error)) return false;
+        if (!resolve(out, false, PJMEDIA_AUD_DEFAULT_PLAYBACK_DEV, &play_dev, error)) return false;
+        // pjsua2 setCaptureDev/setPlaybackDev 使用 NO_IMMEDIATE_OPEN：仅更新选择，下次打开媒体时生效
+        mgr.setCaptureDev(cap_dev);
+        mgr.setPlaybackDev(play_dev);
+        impl_->sel_input = in;
+        impl_->sel_output = out;
+        sip_log("audio devices selected capture=%d playback=%d", cap_dev, play_dev);
+        return true;
+    } catch (pj::Error& e) {
+        if (error) *error = e.info();
+        return false;
+    }
+}
+
+bool PjsipEngine::start_audio_test(int duration_ms) {
+    if (!impl_ || !impl_->ready) return false;
+    Impl::DeviceTest& t = impl_->audio_test;
+    if (t.active) return false;
+    if (!impl_->audio_enabled) {
+        t.result = SipAudioTestResult{AudioTestState::Failed, -1, false,
+                                      "当前为无声卡模式（CALLDESK_SIP_NO_AUDIO），无法测试音频设备"};
+        return false;
+    }
+    if (!impl_->calls.empty()) {
+        t.result = SipAudioTestResult{AudioTestState::Failed, -1, false,
+                                      "通话中无法进行设备自检，请在空闲时重试"};
+        return false;
+    }
+    try {
+        pj::AudDevManager& mgr = impl_->ep->audDevManager();
+        pj::MediaFormatAudio fmt = make_audio_port_format();
+        t.tone = new ToneSourcePort();
+        t.tone->createPort("cd-test-tone", fmt);
+        t.tap = new TapSinkPort();
+        t.tap->createPort("cd-test-tap", fmt);
+        t.play_dev = mgr.getPlaybackDevMedia();
+        t.cap_dev = mgr.getCaptureDevMedia();
+        t.tone->startTransmit(t.play_dev);  // 测试音 → 扬声器
+        t.cap_dev.startTransmit(*t.tap);    // 麦克风 → 采集端口（回环电平）
+        t.wired = true;
+        t.active = true;
+        if (duration_ms <= 0) duration_ms = 3000;
+        t.end_ms = impl_->now_ms + duration_ms;
+        t.result = SipAudioTestResult{AudioTestState::Running, -1, false, ""};
+        sip_log("audio device test started duration=%d", duration_ms);
+        return true;
+    } catch (pj::Error& e) {
+        impl_->release_audio_test();
+        t.result = SipAudioTestResult{AudioTestState::Failed, -1, false,
+                                      std::string("打开音频设备失败：") + e.info()};
+        return false;
+    }
+}
+
+SipAudioTestResult PjsipEngine::audio_test_result() const {
+    if (!impl_) return {};
+    if (impl_->audio_test.active) {
+        SipAudioTestResult r;
+        r.state = AudioTestState::Running;
+        r.input_level_permille = -1;
+        return r;
+    }
+    return impl_->audio_test.result;
+}
+
 bool PjsipEngine::blind_transfer(const std::string& call_id, const std::string& target) {
     if (!impl_) return false;
     CallEntry* entry = impl_->find_call(call_id);
@@ -1748,6 +1996,7 @@ void PjsipEngine::tick(int64_t now_ms) {
     impl_->now_ms = now_ms > 0 ? now_ms : wall_now_ms();
     impl_->process_events();
     impl_->drain_audio();
+    impl_->poll_audio_test();
     impl_->notify_reg_changes();
     impl_->cleanup_calls();
 }
