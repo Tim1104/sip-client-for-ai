@@ -88,6 +88,13 @@ public:
     bool answer_incoming(bool ai_mode, std::string* error = nullptr);
     bool reject_incoming(std::string* error = nullptr);
     bool hangup(std::string* error = nullptr);
+    // 以指定 end_reason 结束通话（如 ai_hangup / backend_disconnected / error）
+    bool hangup_with_end_reason(const std::string& end_reason, std::string* error = nullptr);
+    bool hangup_as_ai(std::string* error = nullptr) { return hangup_with_end_reason("ai_hangup", error); }
+    // 记录一次 AI 工具调用（call_reports.tool_calls 按工具名计数）
+    void note_tool_call(const std::string& tool_name);
+    // AI 发起转接前写入 transfer_requested / transfer_trigger（human | extension | ...）
+    void note_transfer_request(const std::string& trigger);
     bool set_mute(bool mute);
     bool set_hold(bool hold);
     bool toggle_mute();
@@ -164,6 +171,7 @@ private:
     bool ws_connected_ = false;
     bool transfer_in_progress_ = false;
     bool transferred_ = false;
+    std::string override_end_reason_;
     int64_t started_at_ms_ = 0;
     int64_t connected_at_ms_ = 0;
     int64_t ended_at_ms_ = 0;

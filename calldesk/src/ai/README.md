@@ -16,4 +16,9 @@
   - 上行音频仅 `Active` 且非告别期间发送（`send_uplink_audio`）。
 - `mock_ai_transport.h`：`MockAiTransport` 记录客户端发送帧并注入服务端 RTVI/音频/关闭事件。
 - 测试：`tests/test_ai.cpp`（13 组）。
-- 尚未接入：真实 WebSocket 传输层（Qt `QWebSocket`，`*_qt.cpp`，需 Qt 6）、`AiController`（把 `AiSession` 与 `CallManager` / 转接 / 工具分发 / 设置与钥匙串串起来）、AI 页 UI。
+- `ai_controller.{h,cpp}`：`AiController`（同时实现 `AiSessionListener` 与 `CallManagerListener`）
+  - 接通且 `ai_active` 时按需建 ws（读取 `settings.ai.*` 与钥匙串 API Key，`X-SIP-Call-UUID`=内部通话 ID，来电 `room_number` 仅 3–6 位分机）；人工接管/挂断关闭；回调重入时延迟析构会话（防 use-after-free）；
+  - Client Tools 分发：`transfer_to_human`（默认转人工目标/兜底）、`transfer_to_contact`（联系人候选解析）、`transfer_to_extension`（缺参/非数字/长度/黑名单区间/白名单校验）、`hang_up_call`；注销 `ctool_` 前缀；未知工具回 error；告别中重复调用回 `ignored`；
+  - 告别语完成 → `blind_transfer` / `hangup_as_ai`（`end_reason=ai_hangup`）；转接失败 → 兜底号码一次 → 仍失败 `resume_after_failed_transfer` 并回传 `{status:error,error:"transfer_failed",sip_code}`；
+  - 6 s 无响应本地转人工（`transfer_trigger=human`）；ws 重连耗尽 `backend_disconnected` 结束通话；建连失败有目标转人工、无目标 `ai_unavailable_no_target`；致命错误 `error`；工具调用计入 `tool_calls`，转接写入 `transfer_requested/trigger/method`。
+- 尚未接入：真实 WebSocket 传输层（Qt `QWebSocket`，`*_qt.cpp`，需 Qt 6）、AI 页 UI、录音管线接到 `CallManager` 事件（M3 模块已就绪，待在应用编排层连接）。

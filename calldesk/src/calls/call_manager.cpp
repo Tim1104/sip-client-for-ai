@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "calls/call_manager.h"
 
+#include "core/json.h"
+
 #include <algorithm>
 
 #include "core/call_types.h"
@@ -258,6 +260,39 @@ bool CallManager::hangup(std::string* error) {
     return true;
 }
 
+bool CallManager::hangup_with_end_reason(const std::string& end_reason, std::string* error) {
+    if (!active_) {
+        if (error) *error = "当前没有通话";
+        return false;
+    }
+    override_end_reason_ = end_reason;
+    if (!sip_.hangup(call_id_)) {
+        override_end_reason_.clear();
+        if (error) *error = "挂断失败";
+        return false;
+    }
+    return true;
+}
+
+void CallManager::note_tool_call(const std::string& tool_name) {
+    if (!active_ || tool_name.empty()) return;
+    Json j;
+    if (!Json::parse(record_.tool_calls_json, j) || !j.is_object()) j = Json::object();
+    int64_t n = 0;
+    if (const Json* v = j.find(tool_name); v && v->is_number()) n = v->as_int();
+    j[tool_name] = Json(n + 1);
+    record_.tool_calls_json = j.dump();
+    records_.update(record_);
+}
+
+void CallManager::note_transfer_request(const std::string& trigger) {
+    if (!active_) return;
+    record_.transfer_requested = true;
+    record_.transfer_trigger = trigger.empty() ? "human" : trigger;
+    record_.transfer_method = "refer";
+    records_.update(record_);
+}
+
 bool CallManager::toggle_mute() { return set_mute(!muted_); }
 
 bool CallManager::set_mute(bool mute) {
@@ -323,7 +358,7 @@ bool CallManager::blind_transfer(const std::string& target_raw, std::string* err
     transfer_in_progress_ = true;
     transfer_target_ = target;
     record_.transfer_requested = true;
-    record_.transfer_trigger = "human";
+    if (record_.transfer_trigger.empty()) record_.transfer_trigger = "human";
     record_.transfer_method = "refer";
     record_.transfer_target = target;
     record_.transfer_result = "requesting";
@@ -505,11 +540,28 @@ void CallManager::finalize_record(const sip::CallInfo& call, int64_t now_arg) {
     } else {
         outcome = "completed";
         if (incoming_) {
-            end_reason = call.end_reason.empty() ? "caller_hangup" : call.end_reason;
-            if (end_reason == "ai_hangup") {
-                // AI 主动挂断
+            if (!override_end_reason_.empty()) {
+                end_reason = override_end_reason_;
+            } else {
+                end_reason = call.end_reason.empty() ? "caller_hangup" : call.end_reason;
             }
-            result = (ai_active_ && ai_involved_) ? CallResult::AiDone : CallResult::Answered;
+            if (end_reason == "backend_disconnected" || end_reason == "setup_error" ||
+                end_reason == "error") {
+                // AI 失败回退：结果归 failed（PRD 7.3.11）
+                outcome = "failed";
+                result = CallResult::Failed;
+                if (record_.failure_stage.empty()) record_.failure_stage = "in_call";
+            } else if (end_reason == "ai_unavailable_redirected" ||
+                       end_reason == "ai_unavailable_no_target") {
+                // AI 不可用（建连失败）：结果归 rejected（PRD 7.3.11）
+                outcome = "rejected";
+                result = CallResult::Rejected;
+            } else if (end_reason == "ai_hangup") {
+                // AI 主动挂断：completed，结果仍记为 AI 已处理
+                result = (ai_involved_ || ai_active_) ? CallResult::AiDone : CallResult::Answered;
+            } else {
+                result = (ai_active_ && ai_involved_) ? CallResult::AiDone : CallResult::Answered;
+            }
         } else {
             // 呼出接通后的正常结束：caller_hangup/ai_hangup 不适用于呼出（Q43 默认置空）
             end_reason.clear();
@@ -532,6 +584,7 @@ void CallManager::handle_ended(const sip::CallInfo& call) {
     finalize_record(call, now_ms());
     active_ = false;
     transfer_in_progress_ = false;
+    override_end_reason_.clear();
     consult_state_ = sip::CallState::Idle;
     consult_target_.clear();
     const bool missed_timeout = incoming_ && !answered_ && !rejected_by_user_ && timed_out_;
