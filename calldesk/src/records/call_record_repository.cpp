@@ -269,6 +269,13 @@ int CallRecordRepository::count(const CallRecordQuery& q) {
     return static_cast<int>(db_.query_int(sql, params));
 }
 
+int CallRecordRepository::count_by_number(const std::string& number) {
+    if (number.empty()) return 0;
+    return static_cast<int>(
+        db_.query_int("SELECT COUNT(*) FROM call_records WHERE number = ?;",
+                      {SqlValue::text(number)}));
+}
+
 std::vector<CallRecord> CallRecordRepository::recent(int limit) {
     CallRecordQuery q;
     q.limit = limit;

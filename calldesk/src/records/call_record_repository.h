@@ -40,6 +40,8 @@ public:
 
     std::vector<CallRecord> list(const CallRecordQuery& q);
     int count(const CallRecordQuery& q);
+    // 某号码的历史记录数（用于来电"第 N 次来电"）
+    int count_by_number(const std::string& number);
     std::vector<CallRecord> recent(int limit);
     TodayStats stats_today(int64_t now_ms);
 

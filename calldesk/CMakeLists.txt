@@ -17,7 +17,7 @@ set(CALLDESK_SOURCE_URL "https://gitee.com/calldesk/calldesk" CACHE STRING "关�
 
 # ---- 核心与各业务模块（纯 C++17，不依赖 Qt / PJSIP；Qt 源文件以 *_qt.cpp 结尾） ----
 set(CORE_DIRS
-  src/core src/storage src/sip src/media src/transcription src/records src/contacts
+  src/core src/storage src/calls src/sip src/media src/transcription src/records src/contacts
   src/ai src/mail src/telemetry src/updater src/diagnostics src/app)
 set(CALLDESK_CORE_SOURCES "")
 foreach(dir IN LISTS CORE_DIRS)
