@@ -12,6 +12,7 @@
 class QLabel;
 class QPushButton;
 class QStackedWidget;
+class QSystemTrayIcon;
 
 namespace calldesk::ui {
 
@@ -38,6 +39,7 @@ public:
     void on_toast(const std::string& text, bool is_error) override;
     void on_changed() override;
     void on_incoming(const CallSnapshot& snapshot) override;
+    void on_transcript_ready(const std::string& call_record_id) override;
 
     // UiHost
     void toast(const QString& text, bool error = false) override;
@@ -63,6 +65,10 @@ private:
     void on_tick();
     void set_backdrop_visible(bool on);
     void on_drawer_changed();
+    void setup_tray();
+    void quit_for_real();
+    void raise_from_tray();
+    void show_tray_message(const QString& title, const QString& body);
 
     AppController* ctrl_ = nullptr;
     QList<QPushButton*> nav_buttons_;
@@ -89,10 +95,12 @@ private:
     RecordDrawer* drawer_ = nullptr;
     Toast* toast_ = nullptr;
     QWidget* backdrop_ = nullptr;
+    QSystemTrayIcon* tray_ = nullptr;
     QTimer timer_;
     QString current_view_;
     int refresh_divider_ = 0;
     bool dirty_ = false;
+    bool quit_confirmed_ = false;
 };
 
 }  // namespace calldesk::ui

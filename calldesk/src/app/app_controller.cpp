@@ -12,6 +12,8 @@
 #include "core/paths.h"
 #include "core/rules/config_rules.h"
 #include "media/audio_bridge.h"
+#include "transcription/summary_generator.h"
+#include "updater/fs_update_platform.h"
 #ifdef CALLDESK_HAVE_PJSIP
 #include "sip/pjsip_engine.h"
 #endif
@@ -106,7 +108,8 @@ AppController::AppController(AppPaths paths, AppDeps deps, bool demo_seed)
       relay_(db_, settings_, *keychain_, *relay_http_, clock_, make_runtime()),
       diag_(),
       pcap_(),
-      demo_seed_(demo_seed) {
+      demo_seed_(demo_seed),
+      install_root_(std::move(deps.install_root)) {
     ai_transport_factory_stored_ = deps.ai_transport_factory;
     // 真实 SMTP 传输按需读取设置与钥匙串中的授权码（Mock 忽略）
     mail_sender_->attach(settings_, *keychain_);
@@ -230,10 +233,15 @@ bool AppController::initialize(std::string* error) {
         [this]() { return calls_->has_active_call() ? 1 : 0; });
     apply_relay_policy();
 
-    // 更新器（Mock 平台：真实三平台安装器待接入）
+    // 更新器（真实文件系统安装器；无安装目录时回退 Mock，供测试/无安装场景）
     update_host_owner_ = std::make_unique<updater::MockUpdateHost>();
     update_host_ = update_host_owner_.get();
-    update_platform_owner_ = std::make_unique<updater::MockUpdatePlatform>();
+    if (!install_root_.empty()) {
+        update_platform_owner_ =
+            std::make_unique<updater::FilesystemUpdatePlatform>(install_root_);
+    } else {
+        update_platform_owner_ = std::make_unique<updater::MockUpdatePlatform>();
+    }
     update_platform_ = update_platform_owner_.get();
     updater::UpdateConfig ucfg;
     ucfg.base_url = settings_.get_string("telemetry.relay_base_url", "");
@@ -1011,6 +1019,7 @@ void AppController::handle_ai_event(const ai::AiUiEvent& ev) {
                 }
                 partial_open_ = false;
             }
+            insight_text_ = generate_insight_text(segments_);
             break;
         }
         case ai::AiUiEventType::BotText:
@@ -1058,6 +1067,7 @@ void AppController::on_call_changed(const CallSnapshot& snapshot) {
             tracked_connected_at_ = snapshot.connected_at_ms;
             segments_.clear();
             partial_open_ = false;
+            insight_text_.clear();
             ai_latency_ms_ = 0;
             const CallRecord& rec = calls_->current_record();
             tracked_record_id_ = rec.id.empty() ? snapshot.call_id : rec.id;
@@ -1232,9 +1242,12 @@ void AppController::on_call_ended(const CallRecord& record, bool transferred) {
         t.speaker_count = count_speakers(segments_);
         t.source = "ai_ws";
         t.updated_at = now;
+        // 本地规则生成摘要（AI 服务不下发摘要时兜底，PRD 7.2.4 / Q2）
+        generate_summary(segments_, t.summary);
         std::string terr;
         if (transcripts_.save(t, &terr)) {
             mail_.on_transcript_ready(record.id, now);
+            if (listener_) listener_->on_transcript_ready(record.id);
         } else {
             diag_.warn("app", "TRANSCRIPT_SAVE_FAILED " + terr, now);
         }
@@ -1291,6 +1304,7 @@ void AppController::on_call_ended(const CallRecord& record, bool transferred) {
     partial_open_ = false;
     ai_latency_ms_ = 0;
     last_ai_state_.clear();
+    insight_text_.clear();
     if (listener_) listener_->on_changed();
 }
 

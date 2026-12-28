@@ -9,6 +9,13 @@
 - `mask_transcript_text()`：脱敏 18 位身份证/16–19 位银行卡数字串（`mask_sensitive_text`）以及 URL → `[链接]`、
   电子邮箱 → `[邮箱]`。通话详情抽屉「导出转写」按扩展名/筛选器输出 TXT 或 SRT。
 
-- 规范：PRD 6.6、7.3
+## 本地摘要与洞察（Q2 本地兜底）
+- `summary_generator.{h,cpp}`：AI 服务不下发摘要时的本地规则兜底——`generate_summary` 基于转写分段生成
+  `TranscriptSummary`（意图分类 咨询/下单/售后/报修/投诉/催单/预约/其他、情绪含首尾变化、关键信息
+  [工单号/订单号/脱敏电话/金额]、规则建议后续动作、工单号提取）；`generate_insight_text` 生成通话页
+  「实时洞察」单行文本（意图 + 情绪 + 最新工单/订单 + 脱敏电话）。`AppController` 在通话结束落库时
+  生成摘要、实时转写时刷新洞察；纯规则、零依赖、可单测（`tests/test_summary.cpp`）。
+
+- 规范：PRD 6.6、7.2.4、7.3
 - 里程碑：M3–M4
 - 许可：GPL-3.0-or-later（新增源文件请加 `// SPDX-License-Identifier: GPL-3.0-or-later`）

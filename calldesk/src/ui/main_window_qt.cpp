@@ -10,15 +10,20 @@
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMenu>
 #include <QMessageBox>
+#include <QPainter>
+#include <QPixmap>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QStackedWidget>
+#include <QSystemTrayIcon>
 #include <QUrl>
 #include <QVBoxLayout>
 
 #include "app/about_info.h"
 #include "app/theme.h"
+#include "core/format.h"
 #include "ui/ui_helpers_qt.h"
 #include "ui/ui_kit_qt.h"
 
@@ -123,6 +128,8 @@ MainWindow::MainWindow(AppController* ctrl, QWidget* parent) : QMainWindow(paren
 
     connect(&timer_, &QTimer::timeout, this, &MainWindow::on_tick);
     timer_.start(100);
+
+    setup_tray();
 
     switch_view("dialer");
     refresh_shell();
@@ -526,9 +533,70 @@ void MainWindow::resizeEvent(QResizeEvent* e) {
 }
 
 void MainWindow::closeEvent(QCloseEvent* e) {
+    // 最小化到托盘：未确认退出且设置开启时，隐藏窗口而非退出
+    const bool to_tray = ctrl_ && ctrl_->settings().get_bool("general.minimize_to_tray", true);
+    if (to_tray && !quit_confirmed_ && tray_ && QSystemTrayIcon::isSystemTrayAvailable()) {
+        hide();
+        e->ignore();
+        show_tray_message(QStringLiteral("CallDesk AI 仍在运行"),
+                          QStringLiteral("已最小化到系统托盘，点击托盘图标恢复窗口。"));
+        return;
+    }
     if (ctrl_) ctrl_->shutdown();
     e->accept();
     QMainWindow::closeEvent(e);
+}
+
+void MainWindow::setup_tray() {
+    if (!QSystemTrayIcon::isSystemTrayAvailable()) return;
+    // 程序化图标：蓝色圆角方块 + 白色 "C"
+    QPixmap pm(64, 64);
+    pm.fill(Qt::transparent);
+    {
+        QPainter p(&pm);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setBrush(QColor(0x25, 0x63, 0xEB));
+        p.setPen(Qt::NoPen);
+        p.drawRoundedRect(QRectF(4, 4, 56, 56), 14, 14);
+        p.setPen(Qt::white);
+        QFont f = p.font();
+        f.setPixelSize(34);
+        f.setBold(true);
+        p.setFont(f);
+        p.drawText(QRect(4, 4, 56, 56), Qt::AlignCenter, QStringLiteral("C"));
+    }
+    tray_ = new QSystemTrayIcon(QIcon(pm), this);
+    tray_->setToolTip(QStringLiteral("CallDesk AI"));
+
+    auto* menu = new QMenu(this);
+    QAction* act_show = menu->addAction(QStringLiteral("显示主窗口"));
+    QAction* act_quit = menu->addAction(QStringLiteral("退出"));
+    tray_->setContextMenu(menu);
+
+    connect(tray_, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason r) {
+        if (r == QSystemTrayIcon::Trigger || r == QSystemTrayIcon::DoubleClick) raise_from_tray();
+    });
+    connect(act_show, &QAction::triggered, this, [this]() { raise_from_tray(); });
+    connect(act_quit, &QAction::triggered, this, [this]() { quit_for_real(); });
+
+    tray_->show();
+}
+
+void MainWindow::raise_from_tray() {
+    showNormal();
+    raise();
+    activateWindow();
+}
+
+void MainWindow::quit_for_real() {
+    quit_confirmed_ = true;
+    if (ctrl_) ctrl_->shutdown();
+    QApplication::quit();
+}
+
+void MainWindow::show_tray_message(const QString& title, const QString& body) {
+    if (!tray_ || !QSystemTrayIcon::isSystemTrayAvailable()) return;
+    tray_->showMessage(title, body, QSystemTrayIcon::Information, 4000);
 }
 
 // ---------------- Listener ----------------
@@ -537,15 +605,29 @@ void MainWindow::on_toast(const std::string& text, bool is_error) { toast(qs(tex
 
 void MainWindow::on_changed() { dirty_ = true; }
 
+void MainWindow::on_transcript_ready(const std::string& call_record_id) {
+    (void)call_record_id;
+    if (!ctrl_ || !ctrl_->settings().get_bool("notify.transcript_done", true)) return;
+    show_tray_message(QStringLiteral("转写完成"),
+                      QStringLiteral("通话转写与 AI 摘要已生成，可前往「录音与转写」查看。"));
+}
+
 void MainWindow::on_incoming(const CallSnapshot& snapshot) {
-    (void)snapshot;
     if (!incoming_) return;
-    if (!ctrl_->settings().get_bool("notify.incoming_popup", true)) return;
-    incoming_->refresh();
-    layout_overlays();
-    if (incoming_->isVisible()) {
-        incoming_->raise();
-        if (toast_ && toast_->isVisible()) toast_->raise();
+    const bool popup = ctrl_->settings().get_bool("notify.incoming_popup", true);
+    if (popup) {
+        incoming_->refresh();
+        layout_overlays();
+        if (incoming_->isVisible()) {
+            incoming_->raise();
+            if (toast_ && toast_->isVisible()) toast_->raise();
+        }
+    }
+    // 桌面通知（托盘气泡）：弹屏关闭或窗口不可见时补充提示
+    if (!isVisible() || !popup) {
+        const QString who = snapshot.contact_name.empty() ? qs(format_dial_display(snapshot.number))
+                                                          : qs(snapshot.contact_name);
+        show_tray_message(QStringLiteral("来电"), who);
     }
 }
 

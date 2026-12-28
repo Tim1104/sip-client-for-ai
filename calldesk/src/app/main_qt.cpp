@@ -252,6 +252,8 @@ int main(int argc, char** argv) {
     QApplication::setOrganizationName(QStringLiteral("CallDesk"));
     QApplication::setApplicationDisplayName(QStringLiteral("CallDesk AI"));
     QApplication::setFont(QFont(QStringLiteral("PingFang SC"), 13));
+    // 托盘模式下关闭窗口不退出程序（由托盘图标「退出」显式结束）
+    QApplication::setQuitOnLastWindowClosed(false);
 
     // 部署辅助：--apply-env <文件> 导入 SIP / AI / 遥测配置后退出
     QString apply_env_path;
@@ -300,6 +302,15 @@ int main(int argc, char** argv) {
     paths.logs_dir = log_dir;
 
     calldesk::AppDeps deps;  // 遥测 / AI / 邮件使用真实传输（可用 CALLDESK_OFFLINE=1 回退离线桩/Mock）
+    // 应用安装根目录：macOS 为 .app bundle 所在目录；Windows/Linux 为可执行文件目录。
+    // 传给更新器作为真实安装器（FilesystemUpdatePlatform）的目标；为空则回退 Mock。
+#if defined(__APPLE__)
+    // applicationDirPath() 返回 <bundle>/Contents/MacOS；向上两级得 .app bundle 路径
+    deps.install_root =
+        QDir(QCoreApplication::applicationDirPath()).absoluteFilePath(QStringLiteral("../..")).toStdString();
+#else
+    deps.install_root = QCoreApplication::applicationDirPath().toStdString();
+#endif
     if (qEnvironmentVariable("CALLDESK_OFFLINE") != QLatin1String("1")) {
         deps.relay_http = std::make_unique<calldesk::QtRelayHttp>();
         deps.ai_transport_factory = []() -> std::unique_ptr<calldesk::ai::IAiTransport> {

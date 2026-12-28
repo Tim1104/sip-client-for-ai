@@ -43,6 +43,9 @@ struct AppDeps {
     std::unique_ptr<telemetry::IRelayHttp> relay_http;
     std::unique_ptr<mail::IMailSender> mail_sender;
     ai::AiController::TransportFactory ai_transport_factory;
+    // 应用安装根目录（macOS 为 .app bundle 路径；Windows/Linux 为安装目录）。
+    // 非空时更新器使用真实文件系统安装器（FilesystemUpdatePlatform），否则回退 Mock（测试/无安装目录）。
+    std::string install_root;
 };
 
 class AppController : public CallManagerListener,
@@ -55,6 +58,8 @@ public:
         virtual void on_toast(const std::string& text, bool is_error) = 0;
         virtual void on_changed() = 0;
         virtual void on_incoming(const CallSnapshot& snapshot) { (void)snapshot; }
+        // 转写完成（含本地生成摘要）落库后回调，供桌面通知「一键查看摘要」使用
+        virtual void on_transcript_ready(const std::string& call_record_id) { (void)call_record_id; }
     };
 
     AppController(AppPaths paths, AppDeps deps, bool demo_seed);
@@ -88,7 +93,7 @@ public:
     diagnostics::DiagLog& diag() { return diag_; }
     diagnostics::SipPcapWriter& pcap() { return pcap_; }
     updater::UpdateEngine* updater() { return updater_.get(); }
-    updater::MockUpdatePlatform* update_platform() { return update_platform_; }
+    updater::IUpdatePlatform* update_platform() { return update_platform_; }
 
     // ---- UI 操作入口（带 Toast 与日志）----
     void toast(const std::string& text, bool is_error = false);
@@ -140,6 +145,8 @@ public:
 
     // 当前通话的实时转写分段（AI 接入期间累计；通话结束后清空）
     const std::vector<TranscriptSegment>& current_segments() const { return segments_; }
+    // 通话页「实时洞察」文本（基于实时转写本地生成；无信息时为空串）
+    const std::string& current_insight_text() const { return insight_text_; }
     int last_ai_latency_ms() const { return ai_latency_ms_; }
     // 通话结束时是否已产生录音 / 转写（用于结束 Toast 与界面）
     bool recording_active_for_call(const std::string& call_id) const;
@@ -226,11 +233,12 @@ private:
     telemetry::RelayService relay_;
     diagnostics::DiagLog diag_;
     diagnostics::SipPcapWriter pcap_;
-    updater::MockUpdatePlatform* update_platform_ = nullptr;
+    updater::IUpdatePlatform* update_platform_ = nullptr;
     updater::MockUpdateHost* update_host_ = nullptr;
-    std::unique_ptr<updater::MockUpdatePlatform> update_platform_owner_;
+    std::unique_ptr<updater::IUpdatePlatform> update_platform_owner_;
     std::unique_ptr<updater::MockUpdateHost> update_host_owner_;
     std::unique_ptr<updater::UpdateEngine> updater_;
+    std::string install_root_;
 
     Listener* listener_ = nullptr;
     bool demo_seed_ = false;
@@ -251,6 +259,7 @@ private:
     std::string last_ai_state_;
     int ai_latency_ms_ = 0;
     std::string ai_tts_status_;
+    std::string insight_text_;
     std::string last_retention_day_;
     int64_t last_relay_policy_sync_ms_ = 0;
     int64_t last_deployment_emit_ms_ = 0;

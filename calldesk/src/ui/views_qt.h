@@ -120,6 +120,7 @@ private:
     QLabel* panel_title_ = nullptr;
     QLabel* panel_chip_ = nullptr;
     QLabel* latency_chip_ = nullptr;
+    QLabel* insight_chip_ = nullptr;
     QWidget* offline_box_ = nullptr;
     QWidget* flow_box_ = nullptr;
     QScrollArea* flow_scroll_ = nullptr;

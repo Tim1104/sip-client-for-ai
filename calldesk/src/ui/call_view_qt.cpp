@@ -227,7 +227,8 @@ CallView::CallView(AppController* ctrl, UiHost* host, QWidget* parent)
     auto* insight = new QHBoxLayout();
     insight->setSpacing(6);
     insight->addWidget(label(QStringLiteral("实时洞察"), 11, 600, "#8B99AD", rc));
-    insight->addWidget(chip(QStringLiteral("暂无洞察"), "gray", rc));
+    insight_chip_ = chip(QStringLiteral("暂无洞察"), "gray", rc);
+    insight->addWidget(insight_chip_);
     insight->addStretch(1);
     rv->addLayout(insight);
 
@@ -535,6 +536,13 @@ void CallView::refresh() {
     if (!rec.codec.empty()) codec = qs(rec.codec) + QStringLiteral(" · 8kHz");
     meta_codec_->setText(codec);
     meta_callid_->setText(qs(snap.call_id));
+
+    // 实时洞察（基于实时转写本地生成）
+    if (insight_chip_) {
+        const std::string it = ctrl_->current_insight_text();
+        set_chip(insight_chip_, it.empty() ? QStringLiteral("暂无洞察") : qs(it),
+                 it.empty() ? "gray" : "green");
+    }
 
     rebuild_flow(snap);
 }

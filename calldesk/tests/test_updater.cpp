@@ -11,6 +11,7 @@
 #include "core/time_util.h"
 #include "storage/database.h"
 #include "telemetry/relay_service.h"
+#include "updater/fs_update_platform.h"
 #include "updater/update_engine.h"
 #include "updater/update_journal.h"
 #include "updater/update_protocol.h"
@@ -672,4 +673,94 @@ TEST(update_engine_drain_wait_timeout_and_recovery) {
         std::error_code ec;
         std::filesystem::remove_all(dir, ec);
     }
+}
+
+TEST(filesystem_update_platform_lifecycle) {
+    const std::string base = make_tmp_dir("fsplat");
+    const std::string install_root = (std::filesystem::path(base) / "app").string();
+    std::error_code ec;
+    std::filesystem::create_directories(install_root, ec);
+    {
+        std::ofstream ofs((std::filesystem::path(install_root) / "calldesk.bin").string());
+        ofs << "v1.0.0";
+    }
+    {
+        std::ofstream ofs((std::filesystem::path(install_root) / ".calldesk-version").string());
+        ofs << "1.0.0\n";
+    }
+
+    FilesystemUpdatePlatform plat(install_root);
+    CHECK_EQ(plat.install_root(), install_root);
+
+    // current_release 应能读出版本 1.0.0
+    std::string cur = plat.current_release();
+    CHECK(cur.find("1.0.0") != std::string::npos);
+
+    // 准备 artifact（模拟下载的包）
+    const std::string artifact = (std::filesystem::path(base) / "pkg.zip").string();
+    {
+        std::ofstream ofs(artifact, std::ios::binary);
+        ofs << "NEWPKG-1.1.0-CONTENT";
+    }
+    UpdateTask task;
+    task.task_id = "t-1";
+    task.target_version = "1.1.0";
+    std::string candidate, fail;
+    CHECK(plat.prepare(task, artifact, &candidate, &fail));
+    CHECK(fail.empty());
+    CHECK(candidate.find("1.1.0") != std::string::npos);
+    CHECK(std::filesystem::exists(plat.staging_dir(), ec));
+
+    // install：替换 install_root
+    CHECK(plat.install(task, candidate, &fail));
+    CHECK(fail.empty());
+    CHECK(std::filesystem::exists(plat.backup_dir(), ec));
+    // 版本标记已更新为 1.1.0
+    std::string v;
+    CHECK(plat.verify(task, candidate, &fail));
+    CHECK(fail.empty());
+    // restore 回滚到 1.0.0
+    const std::string prev = plat.current_release();
+    CHECK(plat.restore(prev, &fail));
+    CHECK(fail.empty());
+    std::string restored;
+    std::ifstream ifs((std::filesystem::path(install_root) / ".calldesk-version").string());
+    std::getline(ifs, restored);
+    CHECK_EQ(restored, std::string("1.0.0"));
+
+    std::filesystem::remove_all(base, ec);
+}
+
+TEST(filesystem_update_platform_errors) {
+    const std::string base = make_tmp_dir("fsplat-err");
+    std::error_code ec;
+    std::filesystem::create_directories(base, ec);
+    FilesystemUpdatePlatform plat((std::filesystem::path(base) / "app").string());
+
+    // 空 install_root（直接用空串构造）
+    FilesystemUpdatePlatform empty("");
+    std::string candidate, fail;
+    UpdateTask task;
+    task.task_id = "t";
+    task.target_version = "1.1.0";
+    CHECK(!empty.prepare(task, "whatever", &candidate, &fail));
+    CHECK(!fail.empty());
+
+    // artifact 不存在
+    CHECK(!plat.prepare(task, (std::filesystem::path(base) / "nope.zip").string(), &candidate, &fail));
+    CHECK(!fail.empty());
+
+    // 空 artifact
+    const std::string empty_artifact = (std::filesystem::path(base) / "empty.zip").string();
+    { std::ofstream ofs(empty_artifact); }
+    CHECK(!plat.prepare(task, empty_artifact, &candidate, &fail));
+    CHECK(!fail.empty());
+
+    // 非法 candidate 身份
+    CHECK(!plat.install(task, "not-json", &fail));
+    CHECK(!fail.empty());
+    CHECK(!plat.verify(task, "not-json", &fail));
+    CHECK(!plat.restore("not-json", &fail));
+
+    std::filesystem::remove_all(base, ec);
 }

@@ -15,3 +15,7 @@
 - 规范：PRD 4、5.2、6.x
 - 里程碑：M0–M2
 - 许可：GPL-3.0-or-later（新增源文件请加 `// SPDX-License-Identifier: GPL-3.0-or-later`）
+- 主窗口（`main_window_qt`）：系统托盘 `QSystemTrayIcon`（程序化「C」图标，菜单「显示主窗口/退出」）；
+  关闭窗口按 `general.minimize_to_tray` 隐藏到托盘（`setQuitOnLastWindowClosed(false)`），托盘点击恢复；
+  来电（弹屏关闭或窗口不可见）与转写完成（`AppController::Listener::on_transcript_ready`）发托盘气泡通知。
+
