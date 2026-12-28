@@ -12,6 +12,7 @@
 
 #include "ai/ai_controller.h"
 #include "ai/scripted_ai_transport.h"
+#include "autostart/autostart_platform.h"
 #include "calls/call_manager.h"
 #include "contacts/contact_repository.h"
 #include "core/time_util.h"
@@ -46,6 +47,9 @@ struct AppDeps {
     // 应用安装根目录（macOS 为 .app bundle 路径；Windows/Linux 为安装目录）。
     // 非空时更新器使用真实文件系统安装器（FilesystemUpdatePlatform），否则回退 Mock（测试/无安装目录）。
     std::string install_root;
+    // 可执行文件完整路径（开机自启 LaunchAgent 的 ProgramArguments；非空时装配真实自启平台，
+    // 否则回退 Mock，测试/无安装场景不落盘）。
+    std::string exec_path;
 };
 
 class AppController : public CallManagerListener,
@@ -94,6 +98,7 @@ public:
     diagnostics::SipPcapWriter& pcap() { return pcap_; }
     updater::UpdateEngine* updater() { return updater_.get(); }
     updater::IUpdatePlatform* update_platform() { return update_platform_; }
+    autostart::IAutostartPlatform* autostart() { return autostart_platform_.get(); }
 
     // ---- UI 操作入口（带 Toast 与日志）----
     void toast(const std::string& text, bool is_error = false);
@@ -130,6 +135,8 @@ public:
     bool set_account_enabled(const std::string& id, bool enabled, std::string* error = nullptr);
     // 设置保存后的联动（重启遥测循环、重建转写策略等）
     void on_settings_changed(const std::string& section);
+    // 开机自启：设置 general.launch_at_login 后调用，注册/注销系统登录项
+    void apply_autostart_setting();
 
     // 遥测「立即上报」
     bool telemetry_report_now(bool* authorized_out = nullptr);
@@ -239,6 +246,8 @@ private:
     std::unique_ptr<updater::MockUpdateHost> update_host_owner_;
     std::unique_ptr<updater::UpdateEngine> updater_;
     std::string install_root_;
+    std::unique_ptr<autostart::IAutostartPlatform> autostart_platform_;
+    std::string exec_path_;
 
     Listener* listener_ = nullptr;
     bool demo_seed_ = false;

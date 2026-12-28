@@ -311,6 +311,8 @@ int main(int argc, char** argv) {
 #else
     deps.install_root = QCoreApplication::applicationDirPath().toStdString();
 #endif
+    // 开机自启 LaunchAgent 的 ProgramArguments：当前可执行文件完整路径（跨平台取 applicationFilePath）。
+    deps.exec_path = QCoreApplication::applicationFilePath().toStdString();
     if (qEnvironmentVariable("CALLDESK_OFFLINE") != QLatin1String("1")) {
         deps.relay_http = std::make_unique<calldesk::QtRelayHttp>();
         deps.ai_transport_factory = []() -> std::unique_ptr<calldesk::ai::IAiTransport> {

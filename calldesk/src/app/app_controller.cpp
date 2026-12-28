@@ -6,6 +6,7 @@
 #include <filesystem>
 
 #include "app/about_info.h"
+#include "autostart/launchd_autostart_platform.h"
 #include "core/crypto.h"
 #include "core/format.h"
 #include "core/json.h"
@@ -108,8 +109,9 @@ AppController::AppController(AppPaths paths, AppDeps deps, bool demo_seed)
       relay_(db_, settings_, *keychain_, *relay_http_, clock_, make_runtime()),
       diag_(),
       pcap_(),
-      demo_seed_(demo_seed),
-      install_root_(std::move(deps.install_root)) {
+      install_root_(std::move(deps.install_root)),
+      exec_path_(std::move(deps.exec_path)),
+      demo_seed_(demo_seed) {
     ai_transport_factory_stored_ = deps.ai_transport_factory;
     // 真实 SMTP 传输按需读取设置与钥匙串中的授权码（Mock 忽略）
     mail_sender_->attach(settings_, *keychain_);
@@ -265,6 +267,14 @@ bool AppController::initialize(std::string* error) {
     ucfg.journal_path = (std::filesystem::path(paths_.data_dir) / "updates" / "journal.sqlite").string();
     updater_ = std::make_unique<updater::UpdateEngine>(ucfg, *relay_http_, *update_host_, *update_platform_);
     updater_->initialize(clock_.now_ms());
+
+    // 开机自启（PRD 6.10.4）：有可执行路径时装配真实 LaunchAgent 平台，否则回退 Mock（测试/无安装场景）。
+    if (!exec_path_.empty()) {
+        autostart_platform_ = std::make_unique<autostart::LaunchdAutostartPlatform>();
+    } else {
+        autostart_platform_ = std::make_unique<autostart::MockAutostartPlatform>();
+    }
+    apply_autostart_setting();
 
     initialized_ = true;
     emit_deployment_state();
@@ -882,8 +892,25 @@ void AppController::on_settings_changed(const std::string& section) {
         emit_deployment_state();
     } else if (section == "audio") {
         apply_audio_settings();
+    } else if (section == "general") {
+        apply_autostart_setting();
     }
     if (listener_) listener_->on_changed();
+}
+
+void AppController::apply_autostart_setting() {
+    if (!autostart_platform_) return;
+    const bool want = settings_.get_bool("general.launch_at_login", true);
+    if (want) {
+        if (autostart_platform_->is_enabled()) return;
+        std::string reason;
+        if (!autostart_platform_->enable(exec_path_, &reason)) {
+            diag_.warn("app", "AUTOSTART_ENABLE_FAILED " + reason, clock_.now_ms());
+        }
+    } else {
+        std::string reason;
+        autostart_platform_->disable(&reason);
+    }
 }
 
 bool AppController::telemetry_report_now(bool* authorized_out) {

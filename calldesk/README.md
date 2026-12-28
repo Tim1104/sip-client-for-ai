@@ -16,9 +16,10 @@
 
 ## 当前状态
 
-- ✅ **全部模块已实现**：core 规则、SIP（PJSIP 2.14 真实引擎 + Mock）、媒体桥与双声道录音、AI（Pipecat WS + RTVI）、实时转写与 TXT/SRT 导出、邮件（真实 SMTP SSL/STARTTLS）、遥测（HTTPS）、诊断包（PRD 7.7.3）与 SIP 抓包、更新器、Qt 6 桌面 UI（8 视图 + 3 浮层）。
-- 离线单测 **113 组 3837 断言**全部通过。
+- ✅ **全部模块已实现**：core 规则、SIP（PJSIP 2.14 真实引擎 + Mock）、媒体桥与双声道录音、AI（Pipecat WS + RTVI）、实时转写与 TXT/SRT 导出、邮件（真实 SMTP SSL/STARTTLS）、遥测（HTTPS）、诊断包（PRD 7.7.3）与 SIP 抓包、更新器、开机自启（macOS LaunchAgent）、系统托盘、Qt 6 桌面 UI（8 视图 + 3 浮层）。
+- 离线单测 **124 组 3905 断言**全部通过（规则 63 断言 + 纯逻辑 124 组）。
 - 待真实环境复测：SIP PBX 注册/通话/DTMF、真实声卡设备枚举与自检、公网 SMTP 授权码发送。
+- 暂缓（按决策）：全局热键、AI 摘要/洞察的协议扩展、崩溃上报（minidump）；Windows/Linux 开机自启与打包。
 
 ## 构建与测试
 
@@ -26,7 +27,7 @@
 
 ```sh
 ./tests/run_tests.sh        # 规则单测：63 条断言
-./tests/run_all_tests.sh    # 全量纯逻辑单测：113 组 3837 断言（约 20 s；不含 *_qt.cpp 与 pjsip_*.cpp）
+./tests/run_all_tests.sh    # 全量纯逻辑单测：124 组 3905 断言（约 20 s；不含 *_qt.cpp 与 pjsip_*.cpp）
 ```
 
 ### 2. CMake 完整构建（含 Qt UI 与 PJSIP 真实引擎）
