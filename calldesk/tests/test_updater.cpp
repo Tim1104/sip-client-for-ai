@@ -237,7 +237,7 @@ TEST(update_protocol_task_validation) {
         bad["artifact"]["url"] = Json("https://other.example.com/src.zip");
         CHECK(!parse_update_task(bad.dump(), &out, nullptr));
         bad["artifact"]["url"] = Json(std::string("/updates/") + kTaskId + "/artifact");
-        bad["artifact"]["size_bytes"] = Json(16LL * 1024 * 1024 + 1);
+        bad["artifact"]["size_bytes"] = Json(static_cast<int64_t>(16LL * 1024 * 1024 + 1));
         CHECK(!parse_update_task(bad.dump(), &out, nullptr));
         // docker_image 仅平台侧登记：字段集合为 kind + image
         Json di = make_task(kTaskId, "linux", "amd64", "docker_image", "", 4, sha, "1.1.0", exp);

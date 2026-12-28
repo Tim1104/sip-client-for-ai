@@ -47,6 +47,14 @@ if(PJSIP_INCLUDE_DIR AND PJSIP_PJSUA2_LIBRARY)
   endif()
 
   set(PJSIP_LIBRARIES "${PJSIP_PJSUA2_LIBRARY}")
+  # 从 pjsua2 库文件名推导平台三元组后缀（如 -x86_64-unknown-linux-gnu / -arm-apple-darwin...），
+  # 用于精确拼接各库文件名，避免 lib<base>-*.a 通配把子库（pjsip-simple/pjmedia-codec）误当本体
+  get_filename_component(_pjsua2_name "${PJSIP_PJSUA2_LIBRARY}" NAME_WE)
+  set(_pjsip_triplet "")
+  if(_pjsua2_name MATCHES "^libpjsua2(.+)$")
+    set(_pjsip_triplet "${CMAKE_MATCH_1}")
+  endif()
+
   # 静态库链接顺序：上层依赖在前，底层依赖在后
   foreach(_base pjsua pjsip-ua pjsip-simple pjsip pjmedia-codec pjmedia-videodev
                 pjmedia-audiodev pjmedia pjnath pjlib-util srtp resample gsmcodec
@@ -59,11 +67,23 @@ if(PJSIP_INCLUDE_DIR AND PJSIP_PJSUA2_LIBRARY)
     if(_std_${_base})
       set(_lib "${_std_${_base}}")
     else()
-      file(GLOB _c "${PJSIP_LIB_DIR}/lib${_base}.a" "${PJSIP_LIB_DIR}/lib${_base}.lib"
-                    "${PJSIP_LIB_DIR}/lib${_base}-*.a" "${PJSIP_LIB_DIR}/lib${_base}-*.lib")
-      if(_c)
-        list(SORT _c)
-        list(GET _c 0 _lib)
+      # 1) 精确无后缀名：lib<base>.a / lib<base>.lib
+      if(EXISTS "${PJSIP_LIB_DIR}/lib${_base}.a")
+        set(_lib "${PJSIP_LIB_DIR}/lib${_base}.a")
+      elseif(EXISTS "${PJSIP_LIB_DIR}/lib${_base}.lib")
+        set(_lib "${PJSIP_LIB_DIR}/lib${_base}.lib")
+      # 2) 精确带三元组名：lib<base><triplet>.a / .lib（与 pjsua2 同三元组）
+      elseif(_pjsip_triplet AND EXISTS "${PJSIP_LIB_DIR}/lib${_base}${_pjsip_triplet}.a")
+        set(_lib "${PJSIP_LIB_DIR}/lib${_base}${_pjsip_triplet}.a")
+      elseif(_pjsip_triplet AND EXISTS "${PJSIP_LIB_DIR}/lib${_base}${_pjsip_triplet}.lib")
+        set(_lib "${PJSIP_LIB_DIR}/lib${_base}${_pjsip_triplet}.lib")
+      else()
+        # 3) 兜底：通配查找（保留旧行为）
+        file(GLOB _c "${PJSIP_LIB_DIR}/lib${_base}*.a" "${PJSIP_LIB_DIR}/lib${_base}*.lib")
+        if(_c)
+          list(SORT _c)
+          list(GET _c 0 _lib)
+        endif()
       endif()
     endif()
     if(_lib)
@@ -98,6 +118,11 @@ if(PJSIP_INCLUDE_DIR AND PJSIP_PJSUA2_LIBRARY)
     find_library(_PJSIP_ASOUND asound)
     if(_PJSIP_ASOUND)
       list(APPEND PJSIP_LIBRARIES "${_PJSIP_ASOUND}")
+    endif()
+    # Linux 上 pjlib 的 guid_uuid.c 依赖 libuuid（uuid_generate/uuid_unparse）
+    find_library(_PJSIP_UUID uuid)
+    if(_PJSIP_UUID)
+      list(APPEND PJSIP_LIBRARIES "${_PJSIP_UUID}")
     endif()
   endif()
 endif()

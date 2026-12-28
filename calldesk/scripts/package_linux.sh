@@ -54,10 +54,16 @@ else
     cp -f "$QTDIR"/lib/libQt6Core.so.6 "$QTDIR"/lib/libQt6Gui.so.6 \
           "$QTDIR"/lib/libQt6Widgets.so.6 "$QTDIR"/lib/libQt6Network.so.6 \
           "$QTDIR"/lib/libQt6WebSockets.so.6 "$QTDIR"/lib/libQt6Sql.so.6 \
-          "$QTDIR"/lib/libQt6Multimedia.so.6 "$STAGE/lib/" 2>/dev/null || true
+          "$QTDIR"/lib/libQt6Multimedia.so.6 "$QTDIR"/lib/libQt6DBus.so.6 \
+          "$QTDIR"/lib/libQt6XcbQpa.so.6 "$STAGE/lib/" 2>/dev/null || true
+    # Qt 官方二进制包自带 ICU（libicuuc/libicui18n/libicudata），Ubuntu 系统可能版本不同，随包发布
+    cp -f "$QTDIR"/lib/libicuuc.so.73 "$QTDIR"/lib/libicui18n.so.73 \
+          "$QTDIR"/lib/libicudata.so.73 "$STAGE/lib/" 2>/dev/null || true
     cp -R "$QTDIR"/plugins/platforms "$STAGE/plugins/" 2>/dev/null || true
     cp -R "$QTDIR"/plugins/sqldrivers "$STAGE/plugins/" 2>/dev/null || true
     cp -R "$QTDIR"/plugins/multimedia "$STAGE/plugins/" 2>/dev/null || true
+    cp -R "$QTDIR"/plugins/imageformats "$STAGE/plugins/" 2>/dev/null || true
+    cp -R "$QTDIR"/plugins/iconengines "$STAGE/plugins/" 2>/dev/null || true
     # 启动脚本：设置 LD_LIBRARY_PATH 与插件路径
     cat > "$STAGE/calldesk.sh" <<'SH'
 #!/bin/sh
