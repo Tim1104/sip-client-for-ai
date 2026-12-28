@@ -376,6 +376,47 @@ int main(int argc, char** argv) {
         return r.ok ? 0 : 1;
     }
 
+    // 联调自检：CALLDESK_AUDIO_SELFTEST=1 枚举真实声卡设备并跑 3 s 回环自检（播放测试音 + 采集电平）。
+    const QString audio_selftest = qEnvironmentVariable("CALLDESK_AUDIO_SELFTEST").trimmed();
+    if (!audio_selftest.isEmpty()) {
+        int rc = 0;
+        const auto devs = ctrl.audio_devices();
+        std::printf("AUDIO_SELFTEST real_sip=%d devices=%zu\n", ctrl.using_real_sip() ? 1 : 0,
+                    devs.size());
+        for (const auto& d : devs) {
+            std::printf("AUDIO_SELFTEST device id=%s name=%s in=%d out=%d default=%d\n",
+                        d.id.c_str(), d.name.c_str(), d.has_input ? 1 : 0, d.has_output ? 1 : 0,
+                        d.is_default ? 1 : 0);
+        }
+        if (devs.empty()) {
+            std::printf("AUDIO_SELFTEST no_device\n");
+            rc = 2;
+        } else if (!ctrl.start_audio_test(3000)) {
+            std::printf("AUDIO_SELFTEST start_failed\n");
+            rc = 3;
+        } else {
+            QElapsedTimer at;
+            at.start();
+            while (at.elapsed() < 5000) {
+                ctrl.tick();
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+                QThread::msleep(20);
+                const auto res = ctrl.audio_test_result();
+                if (res.state == calldesk::sip::AudioTestState::Done ||
+                    res.state == calldesk::sip::AudioTestState::Failed) {
+                    break;
+                }
+            }
+            const auto res = ctrl.audio_test_result();
+            std::printf("AUDIO_SELFTEST state=%d level_permille=%d played=%d err=%s\n",
+                        static_cast<int>(res.state), res.input_level_permille,
+                        res.output_played ? 1 : 0, res.error.c_str());
+            rc = (res.state == calldesk::sip::AudioTestState::Done) ? 0 : 1;
+        }
+        ctrl.shutdown();
+        return rc;
+    }
+
     // 联调自检：CALLDESK_SIP_SELFTEST=reg 验证真实 PJSIP 注册与连接测试；
     // CALLDESK_SIP_SELFTEST=<号码> 发起真实呼出并观察状态迁移（需线路注册成功）。
     const QString sip_selftest = qEnvironmentVariable("CALLDESK_SIP_SELFTEST").trimmed();
