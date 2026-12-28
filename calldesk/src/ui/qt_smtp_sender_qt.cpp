@@ -2,6 +2,7 @@
 #include "ui/qt_smtp_sender_qt.h"
 
 #include <QAbstractSocket>
+#include <QCoreApplication>
 #include <QByteArray>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -115,7 +116,7 @@ public:
         }
 
         const std::string from_addr = mail::smtp_extract_address(msg.from_address);
-        if (from_addr.empty()) return mail::smtp_io_error("rejected", "发件邮箱格式不正确", "mail");
+        if (from_addr.empty()) return mail::smtp_io_error("rejected", QCoreApplication::translate("calldesk", "发件邮箱格式不正确").toStdString(), "mail");
         std::string env;
         env += "MAIL FROM:<" + from_addr + ">\r\n";
         std::vector<std::string> rcpts;
@@ -123,7 +124,7 @@ public:
             const std::string a = mail::smtp_extract_address(t);
             if (!a.empty()) rcpts.push_back(a);
         }
-        if (rcpts.empty()) return mail::smtp_io_error("rejected", "收件邮箱格式不正确", "rcpt");
+        if (rcpts.empty()) return mail::smtp_io_error("rejected", QCoreApplication::translate("calldesk", "收件邮箱格式不正确").toStdString(), "rcpt");
 
         if (!command(env, r, "mail", &fail)) return fail;
         if (r.code != 250) return mail::smtp_error_result(r.code, r.text, "mail");
@@ -192,7 +193,7 @@ private:
         }
         if (r->code == 235) return true;
         if (r->code == 501 || r->code == 504 || r->code == 500) {
-            *fail = mail::MailSendResult{false, "auth_unsupported", "服务器不支持 AUTH PLAIN"};
+            *fail = mail::MailSendResult{false, "auth_unsupported", QCoreApplication::translate("calldesk", "服务器不支持 AUTH PLAIN").toStdString()};
             return false;
         }
         *fail = mail::smtp_error_result(r->code, r->text, "auth");
@@ -285,7 +286,7 @@ private:
                 if (!pl.more) return true;
             }
             if (sock_.state() != QAbstractSocket::ConnectedState) {
-                *fail = mail::smtp_io_error("network", "服务器已断开连接", stage);
+                *fail = mail::smtp_io_error("network", QCoreApplication::translate("calldesk", "服务器已断开连接").toStdString(), stage);
                 return false;
             }
             const int remaining = kIoTimeoutMs - static_cast<int>(t.elapsed());
@@ -296,7 +297,7 @@ private:
             if (!sock_.waitForReadyRead(std::min(remaining, 500))) {
                 if (sock_.canReadLine() || sock_.bytesAvailable() > 0) continue;
                 if (sock_.state() != QAbstractSocket::ConnectedState) {
-                    *fail = mail::smtp_io_error("network", "服务器已断开连接", stage);
+                    *fail = mail::smtp_io_error("network", QCoreApplication::translate("calldesk", "服务器已断开连接").toStdString(), stage);
                     return false;
                 }
                 if (t.elapsed() >= kIoTimeoutMs) {
@@ -336,14 +337,14 @@ void QtSmtpSender::attach(SettingsStore& settings, Keychain& keychain) {
 
 mail::MailSendResult QtSmtpSender::send(const mail::MailMessage& msg) {
     if (!settings_ || !keychain_) {
-        return {false, "config", "SMTP 配置未初始化"};
+        return {false, "config", QCoreApplication::translate("calldesk", "SMTP 配置未初始化").toStdString()};
     }
     const mail::MailConfig cfg = mail::MailConfig::load(*settings_);
     if (cfg.smtp_host.empty()) {
-        return {false, "config", "未配置 SMTP 服务器"};
+        return {false, "config", QCoreApplication::translate("calldesk", "未配置 SMTP 服务器").toStdString()};
     }
     if (cfg.smtp_port <= 0 || cfg.smtp_port > 65535) {
-        return {false, "config", "SMTP 端口无效"};
+        return {false, "config", QCoreApplication::translate("calldesk", "SMTP 端口无效").toStdString()};
     }
     Endpoint ep;
     ep.host = cfg.smtp_host;
@@ -388,7 +389,7 @@ mail::MailSendResult QtSmtpSender::send(const mail::MailMessage& msg) {
     }
     // 极少数情况下服务器挂起超过总超时：不再等待工作线程（其自行结束并释放）
     worker.detach();
-    return mail::smtp_io_error("timeout", "发送超时", "session");
+    return mail::smtp_io_error("timeout", QCoreApplication::translate("calldesk", "发送超时").toStdString(), "session");
 }
 
 }  // namespace calldesk

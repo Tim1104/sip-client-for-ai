@@ -8,6 +8,7 @@
 #include <QNetworkInterface>
 #include <QStorageInfo>
 #include <QStyle>
+#include <QCoreApplication>
 #include <QSysInfo>
 #include <QThread>
 #include <QWidget>
@@ -67,8 +68,8 @@ QString fmt_record_time(int64_t ms, int64_t now) {
     const QString full = fmt_datetime(ms);
     const QString hm = full.size() >= 16 ? full.mid(11, 5) : full;
     const int64_t today = start_of_day_local(now);
-    if (ms >= today) return QStringLiteral("今天 ") + hm;
-    if (ms >= today - 86400000LL) return QStringLiteral("昨天 ") + hm;
+    if (ms >= today) return QCoreApplication::translate("calldesk", "今天 ") + hm;
+    if (ms >= today - 86400000LL) return QCoreApplication::translate("calldesk", "昨天 ") + hm;
     if (civil_from_ms_local(ms).year == civil_from_ms_local(now).year)
         return fmt_month_day(ms) + QStringLiteral(" ") + hm;
     return full;
@@ -99,7 +100,7 @@ QString initials_of(const std::string& name, const std::string& number) {
     if (!n.isEmpty()) return n.left(1).toUpper();
     const QString num = qs(number).trimmed();
     if (!num.isEmpty()) return num.left(1);
-    return QStringLiteral("客");
+    return QCoreApplication::translate("calldesk", "客");
 }
 
 QPair<QColor, QColor> avatar_colors(const std::string& seed) {
@@ -114,13 +115,13 @@ QPair<QColor, QColor> avatar_colors(const std::string& seed) {
 }
 
 QString result_label(const std::string& result) {
-    if (result == "ai_done") return QStringLiteral("AI 完成");
-    if (result == "answered") return QStringLiteral("已接通");
-    if (result == "unanswered") return QStringLiteral("未接听");
-    if (result == "missed") return QStringLiteral("未接");
-    if (result == "rejected") return QStringLiteral("拒接");
-    if (result == "failed") return QStringLiteral("失败");
-    if (result == "transferred") return QStringLiteral("已转接");
+    if (result == "ai_done") return QCoreApplication::translate("calldesk", "AI 完成");
+    if (result == "answered") return QCoreApplication::translate("calldesk", "已接通");
+    if (result == "unanswered") return QCoreApplication::translate("calldesk", "未接听");
+    if (result == "missed") return QCoreApplication::translate("calldesk", "未接");
+    if (result == "rejected") return QCoreApplication::translate("calldesk", "拒接");
+    if (result == "failed") return QCoreApplication::translate("calldesk", "失败");
+    if (result == "transferred") return QCoreApplication::translate("calldesk", "已转接");
     return result.empty() ? QStringLiteral("—") : qs(result);
 }
 
@@ -136,24 +137,24 @@ const char* result_chip_kind(const std::string& result) {
 }
 
 QString dir_label(const std::string& direction) {
-    return direction == "in" ? QStringLiteral("呼入") : QStringLiteral("呼出");
+    return direction == "in" ? QCoreApplication::translate("calldesk", "呼入") : QCoreApplication::translate("calldesk", "呼出");
 }
 
 QString dir_html(const std::string& direction, const std::string& result) {
     if (direction == "in") {
         if (result == "missed" || result == "rejected")
-            return QStringLiteral("<span style='color:#E03131;font-weight:600'>✕ 未接</span>");
-        return QStringLiteral("<span style='color:#12A150;font-weight:600'>↙ 呼入</span>");
+            return QCoreApplication::translate("calldesk", "<span style='color:#E03131;font-weight:600'>✕ 未接</span>");
+        return QCoreApplication::translate("calldesk", "<span style='color:#12A150;font-weight:600'>↙ 呼入</span>");
     }
-    return QStringLiteral("<span style='color:#2563EB;font-weight:600'>↗ 呼出</span>");
+    return QCoreApplication::translate("calldesk", "<span style='color:#2563EB;font-weight:600'>↗ 呼出</span>");
 }
 
 QString transcript_label(const std::string& status) {
-    if (status == "done") return QStringLiteral("已转写");
-    if (status == "pending") return QStringLiteral("转写中");
-    if (status == "processing") return QStringLiteral("转写中");
-    if (status == "failed") return QStringLiteral("转写失败");
-    return QStringLiteral("未转写");
+    if (status == "done") return QCoreApplication::translate("calldesk", "已转写");
+    if (status == "pending") return QCoreApplication::translate("calldesk", "转写中");
+    if (status == "processing") return QCoreApplication::translate("calldesk", "转写中");
+    if (status == "failed") return QCoreApplication::translate("calldesk", "转写失败");
+    return QCoreApplication::translate("calldesk", "未转写");
 }
 
 const char* transcript_chip_kind(const std::string& status) {

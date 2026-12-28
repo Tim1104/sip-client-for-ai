@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 通话中视图：通话状态/计时/声波/媒体控制/线路信息 + AI 实时转写面板与离线占位
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -38,14 +39,14 @@ CallView::CallView(AppController* ctrl, UiHost* host, QWidget* parent)
     orb->setAlignment(Qt::AlignCenter);
     orb->setStyleSheet("font-size:44px; color:#B4C0D2; background:transparent;");
     el->addWidget(orb);
-    empty_title_ = label(QStringLiteral("当前没有通话"), 18, 600, "#33455F", empty);
+    empty_title_ = label(QCoreApplication::translate("calldesk", "当前没有通话"), 18, 600, "#33455F", empty);
     empty_title_->setAlignment(Qt::AlignCenter);
     el->addWidget(empty_title_);
-    auto* es = label(QStringLiteral("在「拨号工作台」输入号码发起外呼，或等待来电弹屏后接听"), 12.5, 400, "#8B99AD",
+    auto* es = label(QCoreApplication::translate("calldesk", "在「拨号工作台」输入号码发起外呼，或等待来电弹屏后接听"), 12.5, 400, "#8B99AD",
                      empty);
     es->setAlignment(Qt::AlignCenter);
     el->addWidget(es);
-    auto* eb = btn(QStringLiteral("前往拨号工作台"), "primary", empty);
+    auto* eb = btn(QCoreApplication::translate("calldesk", "前往拨号工作台"), "primary", empty);
     eb->setFocusPolicy(Qt::NoFocus);
     connect(eb, &QPushButton::clicked, this, [this]() {
         if (host_) host_->navigate("dialer");
@@ -68,14 +69,14 @@ CallView::CallView(AppController* ctrl, UiHost* host, QWidget* parent)
 
     auto* top = new QHBoxLayout();
     top->setSpacing(8);
-    ai_chip_ = chip(QStringLiteral("AI 接管中"), "purple", lc);
-    rec_chip_ = chip(QStringLiteral("● 录音中"), "red", lc);
+    ai_chip_ = chip(QCoreApplication::translate("calldesk", "AI 接管中"), "purple", lc);
+    rec_chip_ = chip(QCoreApplication::translate("calldesk", "● 录音中"), "red", lc);
     top->addWidget(ai_chip_);
     top->addWidget(rec_chip_);
     top->addStretch(1);
     lv->addLayout(top);
 
-    avatar_ = new Avatar(QStringLiteral("客"), 64, lc);
+    avatar_ = new Avatar(QCoreApplication::translate("calldesk", "客"), 64, lc);
     lv->addWidget(avatar_, 0, Qt::AlignHCenter);
     name_ = label(QString(), 20, 700, "#16233A", lc);
     name_->setAlignment(Qt::AlignCenter);
@@ -86,8 +87,8 @@ CallView::CallView(AppController* ctrl, UiHost* host, QWidget* parent)
     auto* tags = new QHBoxLayout();
     tags->setSpacing(6);
     tags->addStretch(1);
-    tag_dir_ = chip(QStringLiteral("呼入"), "outline", lc);
-    tag_prior_ = chip(QStringLiteral("第 1 次来电"), "outline", lc);
+    tag_dir_ = chip(QCoreApplication::translate("calldesk", "呼入"), "outline", lc);
+    tag_prior_ = chip(QCoreApplication::translate("calldesk", "第 1 次来电"), "outline", lc);
     tags->addWidget(tag_dir_);
     tags->addWidget(tag_prior_);
     tags->addStretch(1);
@@ -98,7 +99,7 @@ CallView::CallView(AppController* ctrl, UiHost* host, QWidget* parent)
     timer_->setAlignment(Qt::AlignCenter);
     timer_->setStyleSheet(timer_->styleSheet() + "font-family:'SF Mono', Menlo, Consolas, monospace;");
     lv->addWidget(timer_);
-    status_ = label(QStringLiteral("● 通话中"), 12.5, 500, "#0B7F3D", lc);
+    status_ = label(QCoreApplication::translate("calldesk", "● 通话中"), 12.5, 500, "#0B7F3D", lc);
     status_->setAlignment(Qt::AlignCenter);
     lv->addWidget(status_);
 
@@ -133,12 +134,12 @@ CallView::CallView(AppController* ctrl, UiHost* host, QWidget* parent)
     };
     auto* controls = new QHBoxLayout();
     controls->setSpacing(8);
-    btn_mute_ = mk_ctrl(QStringLiteral("静音"), nullptr);
-    btn_hold_ = mk_ctrl(QStringLiteral("保持"), nullptr);
-    auto* btn_transfer = mk_ctrl(QStringLiteral("转接"), nullptr);
-    btn_record_ = mk_ctrl(QStringLiteral("录音中"), "rec");
-    btn_ai_ = mk_ctrl(QStringLiteral("AI 接管"), "ai");
-    auto* btn_hang = mk_ctrl(QStringLiteral("挂断"), nullptr);
+    btn_mute_ = mk_ctrl(QCoreApplication::translate("calldesk", "静音"), nullptr);
+    btn_hold_ = mk_ctrl(QCoreApplication::translate("calldesk", "保持"), nullptr);
+    auto* btn_transfer = mk_ctrl(QCoreApplication::translate("calldesk", "转接"), nullptr);
+    btn_record_ = mk_ctrl(QCoreApplication::translate("calldesk", "录音中"), "rec");
+    btn_ai_ = mk_ctrl(QCoreApplication::translate("calldesk", "AI 接管"), "ai");
+    auto* btn_hang = mk_ctrl(QCoreApplication::translate("calldesk", "挂断"), nullptr);
     btn_hang->setProperty("hang", true);
     controls->addWidget(btn_mute_);
     controls->addWidget(btn_hold_);
@@ -161,9 +162,9 @@ CallView::CallView(AppController* ctrl, UiHost* host, QWidget* parent)
         col->addWidget(out);
         meta->addLayout(col, 1);
     };
-    add_meta(QStringLiteral("通话线路"), meta_account_);
-    add_meta(QStringLiteral("语音编码"), meta_codec_);
-    add_meta(QStringLiteral("通话 ID"), meta_callid_);
+    add_meta(QCoreApplication::translate("calldesk", "通话线路"), meta_account_);
+    add_meta(QCoreApplication::translate("calldesk", "语音编码"), meta_codec_);
+    add_meta(QCoreApplication::translate("calldesk", "通话 ID"), meta_callid_);
     meta_callid_->setStyleSheet(meta_callid_->styleSheet() +
                                 "font-family:'SF Mono', Menlo, Consolas, monospace;");
     lv->addLayout(meta);
@@ -178,11 +179,11 @@ CallView::CallView(AppController* ctrl, UiHost* host, QWidget* parent)
     rh->setSpacing(6);
     auto* pdot = label(QStringLiteral("●"), 13, 700, "#6D4AFF", rc);
     rh->addWidget(pdot);
-    panel_title_ = label(QStringLiteral("AI 服务 · 未连接"), 14.5, 600, "#16233A", rc);
+    panel_title_ = label(QCoreApplication::translate("calldesk", "AI 服务 · 未连接"), 14.5, 600, "#16233A", rc);
     rh->addWidget(panel_title_);
     rh->addStretch(1);
-    panel_chip_ = chip(QStringLiteral("AI 未连接"), "gray", rc);
-    latency_chip_ = chip(QStringLiteral("延迟 —"), "green", rc);
+    panel_chip_ = chip(QCoreApplication::translate("calldesk", "AI 未连接"), "gray", rc);
+    latency_chip_ = chip(QCoreApplication::translate("calldesk", "延迟 —"), "green", rc);
     rh->addWidget(panel_chip_);
     rh->addWidget(latency_chip_);
     rv->addLayout(rh);
@@ -201,10 +202,10 @@ CallView::CallView(AppController* ctrl, UiHost* host, QWidget* parent)
     oo->setAlignment(Qt::AlignCenter);
     oo->setStyleSheet("font-size:40px; color:#B4C0D2; background:transparent;");
     ol->addWidget(oo);
-    auto* ot = label(QStringLiteral("AI 未连接"), 15, 600, "#5A6B83", offline_box_);
+    auto* ot = label(QCoreApplication::translate("calldesk", "AI 未连接"), 15, 600, "#5A6B83", offline_box_);
     ot->setAlignment(Qt::AlignCenter);
     ol->addWidget(ot);
-    auto* od = label(QStringLiteral("人工外呼默认不建立 AI WebSocket 连接；如需 AI 接待或实时转写，点击左侧「AI 接管」按需建立。"),
+    auto* od = label(QCoreApplication::translate("calldesk", "人工外呼默认不建立 AI WebSocket 连接；如需 AI 接待或实时转写，点击左侧「AI 接管」按需建立。"),
                      12, 400, "#8B99AD", offline_box_);
     od->setWordWrap(true);
     od->setAlignment(Qt::AlignCenter);
@@ -226,17 +227,17 @@ CallView::CallView(AppController* ctrl, UiHost* host, QWidget* parent)
 
     auto* insight = new QHBoxLayout();
     insight->setSpacing(6);
-    insight->addWidget(label(QStringLiteral("实时洞察"), 11, 600, "#8B99AD", rc));
-    insight_chip_ = chip(QStringLiteral("暂无洞察"), "gray", rc);
+    insight->addWidget(label(QCoreApplication::translate("calldesk", "实时洞察"), 11, 600, "#8B99AD", rc));
+    insight_chip_ = chip(QCoreApplication::translate("calldesk", "暂无洞察"), "gray", rc);
     insight->addWidget(insight_chip_);
     insight->addStretch(1);
     rv->addLayout(insight);
 
     auto* barge = new QHBoxLayout();
     barge->setSpacing(8);
-    tts_status_ = label(QStringLiteral("AI 未连接 · 人工通话中"), 12, 500, "#5A6B83", rc);
+    tts_status_ = label(QCoreApplication::translate("calldesk", "AI 未连接 · 人工通话中"), 12, 500, "#5A6B83", rc);
     barge->addWidget(tts_status_, 1);
-    btn_barge_ = btn(QStringLiteral("打断播报"), "ghost", rc);
+    btn_barge_ = btn(QCoreApplication::translate("calldesk", "打断播报"), "ghost", rc);
     btn_barge_->setFixedHeight(32);
     btn_barge_->setFocusPolicy(Qt::NoFocus);
     barge->addWidget(btn_barge_);
@@ -336,36 +337,36 @@ void CallView::update_timer_and_status(const CallSnapshot& snap) {
     const char* col = "#0B7F3D";
     switch (snap.state) {
         case sip::CallState::Incoming:
-            st = QStringLiteral("来电振铃中…");
+            st = QCoreApplication::translate("calldesk", "来电振铃中…");
             col = "#B25E00";
             break;
         case sip::CallState::Dialing:
-            st = QStringLiteral("正在呼叫…");
+            st = QCoreApplication::translate("calldesk", "正在呼叫…");
             col = "#2563EB";
             break;
         case sip::CallState::Ringing:
-            st = QStringLiteral("对方振铃中…");
+            st = QCoreApplication::translate("calldesk", "对方振铃中…");
             col = "#2563EB";
             break;
         case sip::CallState::Held:
-            st = QStringLiteral("已保持 · 客户正在等待");
+            st = QCoreApplication::translate("calldesk", "已保持 · 客户正在等待");
             col = "#B25E00";
             break;
         case sip::CallState::Transferring:
-            st = QStringLiteral("转接中 · 正在呼叫 %1…")
-                     .arg(snap.transfer_target.empty() ? QStringLiteral("对方") : qs(snap.transfer_target));
+            st = QCoreApplication::translate("calldesk", "转接中 · 正在呼叫 %1…")
+                     .arg(snap.transfer_target.empty() ? QCoreApplication::translate("calldesk", "对方") : qs(snap.transfer_target));
             col = "#B25E00";
             break;
         case sip::CallState::Connected:
-            st = snap.ai_active ? QStringLiteral("通话中 · 已接通，AI 正在接待")
-                                : QStringLiteral("通话中 · 已接通，人工接待中");
+            st = snap.ai_active ? QCoreApplication::translate("calldesk", "通话中 · 已接通，AI 正在接待")
+                                : QCoreApplication::translate("calldesk", "通话中 · 已接通，人工接待中");
             break;
         case sip::CallState::Ended:
-            st = QStringLiteral("通话已结束");
+            st = QCoreApplication::translate("calldesk", "通话已结束");
             col = "#8B99AD";
             break;
         default:
-            st = QStringLiteral("通话中");
+            st = QCoreApplication::translate("calldesk", "通话中");
             break;
     }
     status_->setText(QStringLiteral("● ") + st);
@@ -377,25 +378,25 @@ void CallView::rebuild_flow(const CallSnapshot& snap) {
 
     // 面板头部与播报状态（每次都同步）
     if (!online) {
-        panel_title_->setText(QStringLiteral("AI 服务 · 未连接"));
-        set_chip(panel_chip_, QStringLiteral("AI 未连接"), "gray");
+        panel_title_->setText(QCoreApplication::translate("calldesk", "AI 服务 · 未连接"));
+        set_chip(panel_chip_, QCoreApplication::translate("calldesk", "AI 未连接"), "gray");
         set_visible(latency_chip_, false);
-        tts_status_->setText(QStringLiteral("AI 未连接 · 人工通话中"));
+        tts_status_->setText(QCoreApplication::translate("calldesk", "AI 未连接 · 人工通话中"));
         btn_barge_->setEnabled(false);
     } else {
-        panel_title_->setText(QStringLiteral("AI 实时转写"));
-        set_chip(panel_chip_, snap.ai_active ? QStringLiteral("AI 接管中") : QStringLiteral("人工接管中"),
+        panel_title_->setText(QCoreApplication::translate("calldesk", "AI 实时转写"));
+        set_chip(panel_chip_, snap.ai_active ? QCoreApplication::translate("calldesk", "AI 接管中") : QCoreApplication::translate("calldesk", "人工接管中"),
                  snap.ai_active ? "purple" : "blue");
         const int lat = ctrl_->last_ai_latency_ms();
         if (lat > 0) {
             set_visible(latency_chip_, true);
-            set_chip(latency_chip_, QStringLiteral("延迟 %1ms").arg(lat),
+            set_chip(latency_chip_, QCoreApplication::translate("calldesk", "延迟 %1ms").arg(lat),
                      lat > 3000 ? "red" : (lat > 1200 ? "amber" : "green"));
         } else {
             set_visible(latency_chip_, false);
         }
-        tts_status_->setText(snap.ai_active ? QStringLiteral("AI 正在播报回复…")
-                                            : QStringLiteral("人工通话中 · 实时转写中"));
+        tts_status_->setText(snap.ai_active ? QCoreApplication::translate("calldesk", "AI 正在播报回复…")
+                                            : QCoreApplication::translate("calldesk", "人工通话中 · 实时转写中"));
         btn_barge_->setEnabled(snap.ai_active && snap.ws_connected);
     }
 
@@ -422,8 +423,8 @@ void CallView::rebuild_flow(const CallSnapshot& snap) {
     for (const auto& s : segs) {
         const bool ai = s.speaker == "ai";
         const bool agent = s.speaker == "agent";
-        const QString who = ai ? QStringLiteral("AI 助理")
-                               : (agent ? QStringLiteral("人工坐席") : QStringLiteral("客户"));
+        const QString who = ai ? QCoreApplication::translate("calldesk", "AI 助理")
+                               : (agent ? QCoreApplication::translate("calldesk", "人工坐席") : QCoreApplication::translate("calldesk", "客户"));
         const QString when = ts_mmss(s.t);
         auto* wrap = new QWidget(content);
         auto* wh = new QHBoxLayout(wrap);
@@ -456,7 +457,7 @@ void CallView::rebuild_flow(const CallSnapshot& snap) {
         ++count;
     }
     if (count == 0) {
-        auto* hint = label(QStringLiteral("已连接 AI 服务，等待实时转写…"), 12, 400, "#8B99AD", content);
+        auto* hint = label(QCoreApplication::translate("calldesk", "已连接 AI 服务，等待实时转写…"), 12, 400, "#8B99AD", content);
         hint->setAlignment(Qt::AlignCenter);
         lay->addWidget(hint);
     }
@@ -491,7 +492,7 @@ void CallView::refresh() {
     }
 
     // 徽标
-    set_chip(ai_chip_, snap.ai_active ? QStringLiteral("AI 接管中") : QStringLiteral("人工接管中"),
+    set_chip(ai_chip_, snap.ai_active ? QCoreApplication::translate("calldesk", "AI 接管中") : QCoreApplication::translate("calldesk", "人工接管中"),
              snap.ai_active ? "purple" : "blue");
     set_visible(rec_chip_, snap.recording);
 
@@ -506,10 +507,10 @@ void CallView::refresh() {
     avatar_->set_text(initials_of(snap.contact_name, snap.number));
     const auto colors = avatar_colors(snap.contact_name.empty() ? snap.number : snap.contact_name);
     avatar_->set_colors(colors.first, colors.second);
-    tag_dir_->setText((snap.direction == "in" ? QStringLiteral("呼入 · ") : QStringLiteral("呼出 · ")) +
-                      (acc_name.isEmpty() ? QStringLiteral("未知线路") : acc_name));
+    tag_dir_->setText((snap.direction == "in" ? QCoreApplication::translate("calldesk", "呼入 · ") : QCoreApplication::translate("calldesk", "呼出 · ")) +
+                      (acc_name.isEmpty() ? QCoreApplication::translate("calldesk", "未知线路") : acc_name));
     if (snap.direction == "in" && snap.prior_call_count > 0) {
-        tag_prior_->setText(QStringLiteral("第 %1 次来电").arg(snap.prior_call_count + 1));
+        tag_prior_->setText(QCoreApplication::translate("calldesk", "第 %1 次来电").arg(snap.prior_call_count + 1));
         tag_prior_->show();
     } else {
         tag_prior_->hide();
@@ -523,11 +524,11 @@ void CallView::refresh() {
     // 控制按钮
     set_prop(btn_mute_, "on", snap.muted);
     set_prop(btn_hold_, "on", snap.held);
-    btn_hold_->setText(snap.held ? QStringLiteral("恢复") : QStringLiteral("保持"));
+    btn_hold_->setText(snap.held ? QCoreApplication::translate("calldesk", "恢复") : QCoreApplication::translate("calldesk", "保持"));
     set_prop(btn_record_, "on", snap.recording);
-    btn_record_->setText(snap.recording ? QStringLiteral("录音中") : QStringLiteral("已停止"));
+    btn_record_->setText(snap.recording ? QCoreApplication::translate("calldesk", "录音中") : QCoreApplication::translate("calldesk", "已停止"));
     set_prop(btn_ai_, "on", snap.ai_active);
-    btn_ai_->setText(snap.ai_active ? QStringLiteral("转人工接管") : QStringLiteral("AI 接管"));
+    btn_ai_->setText(snap.ai_active ? QCoreApplication::translate("calldesk", "转人工接管") : QCoreApplication::translate("calldesk", "AI 接管"));
 
     // 元信息
     meta_account_->setText(acc_name.isEmpty() ? QStringLiteral("—") : acc_name);
@@ -540,7 +541,7 @@ void CallView::refresh() {
     // 实时洞察（基于实时转写本地生成）
     if (insight_chip_) {
         const std::string it = ctrl_->current_insight_text();
-        set_chip(insight_chip_, it.empty() ? QStringLiteral("暂无洞察") : qs(it),
+        set_chip(insight_chip_, it.empty() ? QCoreApplication::translate("calldesk", "暂无洞察") : qs(it),
                  it.empty() ? "gray" : "green");
     }
 

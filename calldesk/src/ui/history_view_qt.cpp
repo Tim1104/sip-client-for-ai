@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 通话记录：筛选标签、搜索防抖、时间范围、表格、分页、导出 CSV、行点击打开详情抽屉
+#include <QCoreApplication>
 #include <QComboBox>
 #include <QDateEdit>
 #include <QDateTime>
@@ -42,9 +43,9 @@ HistoryView::HistoryView(AppController* ctrl, UiHost* host, QWidget* parent)
         const char* id;
         const char* label;
     };
-    const TabDef defs[] = {{"all", "全部"}, {"in", "呼入"}, {"out", "呼出"}, {"missed", "未接"}, {"ai", "AI 处理"}};
+    const TabDef defs[] = {{"all", QT_TRANSLATE_NOOP("calldesk", "全部")}, {"in", QT_TRANSLATE_NOOP("calldesk", "呼入")}, {"out", QT_TRANSLATE_NOOP("calldesk", "呼出")}, {"missed", QT_TRANSLATE_NOOP("calldesk", "未接")}, {"ai", QT_TRANSLATE_NOOP("calldesk", "AI 处理")}};
     for (const auto& d : defs) {
-        auto* b = btn(QString::fromUtf8(d.label), "tab", segw);
+        auto* b = btn(QCoreApplication::translate("calldesk", d.label), "tab", segw);
         b->setCheckable(true);
         b->setAutoExclusive(true);
         b->setFocusPolicy(Qt::NoFocus);
@@ -62,16 +63,16 @@ HistoryView::HistoryView(AppController* ctrl, UiHost* host, QWidget* parent)
     tb->addWidget(segw);
 
     search_edit_ = new QLineEdit(this);
-    search_edit_->setPlaceholderText(QStringLiteral("搜索号码、联系人、流水号"));
+    search_edit_->setPlaceholderText(QCoreApplication::translate("calldesk", "搜索号码、联系人、流水号"));
     search_edit_->setClearButtonEnabled(true);
     search_edit_->setFixedWidth(230);
     tb->addWidget(search_edit_);
 
     auto* range = new QComboBox(this);
-    range->addItem(QStringLiteral("今天"), 0);
-    range->addItem(QStringLiteral("近 7 天"), 1);
-    range->addItem(QStringLiteral("近 30 天"), 2);
-    range->addItem(QStringLiteral("自定义日期"), 3);
+    range->addItem(QCoreApplication::translate("calldesk", "今天"), 0);
+    range->addItem(QCoreApplication::translate("calldesk", "近 7 天"), 1);
+    range->addItem(QCoreApplication::translate("calldesk", "近 30 天"), 2);
+    range->addItem(QCoreApplication::translate("calldesk", "自定义日期"), 3);
     range->setCurrentIndex(1);
     range->setFixedWidth(118);
     tb->addWidget(range);
@@ -89,13 +90,13 @@ HistoryView::HistoryView(AppController* ctrl, UiHost* host, QWidget* parent)
     to_date_->setDisplayFormat(QStringLiteral("yyyy-MM-dd"));
     to_date_->setFixedWidth(118);
     crh->addWidget(from_date_);
-    crh->addWidget(label(QStringLiteral("至"), 12, 400, "#7B8BA3", custom_range_));
+    crh->addWidget(label(QCoreApplication::translate("calldesk", "至"), 12, 400, "#7B8BA3", custom_range_));
     crh->addWidget(to_date_);
     custom_range_->hide();
     tb->addWidget(custom_range_);
     tb->addStretch(1);
 
-    auto* export_btn = btn(QStringLiteral("导出"), "ghost", this);
+    auto* export_btn = btn(QCoreApplication::translate("calldesk", "导出"), "ghost", this);
     export_btn->setFocusPolicy(Qt::NoFocus);
     connect(export_btn, &QPushButton::clicked, this, [this]() { export_csv(); });
     tb->addWidget(export_btn);
@@ -108,9 +109,9 @@ HistoryView::HistoryView(AppController* ctrl, UiHost* host, QWidget* parent)
     cl->setSpacing(0);
     table_ = new QTableWidget(cardw);
     table_->setColumnCount(6);
-    table_->setHorizontalHeaderLabels({QStringLiteral("联系人 / 号码"), QStringLiteral("方向"),
-                                       QStringLiteral("通话结果"), QStringLiteral("时长"), QStringLiteral("时间"),
-                                       QStringLiteral("线路 / 录音与转写")});
+    table_->setHorizontalHeaderLabels({QCoreApplication::translate("calldesk", "联系人 / 号码"), QCoreApplication::translate("calldesk", "方向"),
+                                       QCoreApplication::translate("calldesk", "通话结果"), QCoreApplication::translate("calldesk", "时长"), QCoreApplication::translate("calldesk", "时间"),
+                                       QCoreApplication::translate("calldesk", "线路 / 录音与转写")});
     table_->verticalHeader()->setVisible(false);
     table_->verticalHeader()->setDefaultSectionSize(50);
     table_->setSelectionMode(QAbstractItemView::NoSelection);
@@ -138,11 +139,11 @@ HistoryView::HistoryView(AppController* ctrl, UiHost* host, QWidget* parent)
     auto* fh = new QHBoxLayout(ft);
     fh->setContentsMargins(14, 8, 14, 10);
     fh->setSpacing(8);
-    pager_info_ = label(QStringLiteral("共 0 条记录"), 11.5, 400, "#7B8BA3", ft);
+    pager_info_ = label(QCoreApplication::translate("calldesk", "共 0 条记录"), 11.5, 400, "#7B8BA3", ft);
     fh->addWidget(pager_info_);
     fh->addStretch(1);
-    prev_ = btn(QStringLiteral("上一页"), "ghost", ft);
-    next_ = btn(QStringLiteral("下一页"), "ghost", ft);
+    prev_ = btn(QCoreApplication::translate("calldesk", "上一页"), "ghost", ft);
+    next_ = btn(QCoreApplication::translate("calldesk", "下一页"), "ghost", ft);
     for (auto* b : {prev_, next_}) {
         b->setFixedHeight(30);
         b->setFocusPolicy(Qt::NoFocus);
@@ -258,7 +259,7 @@ void HistoryView::reload() {
         auto* tv = new QVBoxLayout();
         tv->setContentsMargins(0, 0, 0, 0);
         tv->setSpacing(1);
-        auto* nl = new QLabel(r.contact_name.empty() ? QStringLiteral("陌生号码") : qs(r.contact_name), w0);
+        auto* nl = new QLabel(r.contact_name.empty() ? QCoreApplication::translate("calldesk", "陌生号码") : qs(r.contact_name), w0);
         nl->setStyleSheet("font-size:12.5px; font-weight:600; color:#16233A; background:transparent;");
         auto* sl = new QLabel(qs(format_dial_display(r.number)), w0);
         sl->setStyleSheet("font-size:11px; color:#7B8BA3; background:transparent;");
@@ -315,23 +316,23 @@ void HistoryView::reload() {
         QString rec_color = "#5A6B83";
         if (!r.recording_id.empty()) {
             if (r.transcript_status == "done") {
-                recinfo = QStringLiteral("录音 · 已转写");
+                recinfo = QCoreApplication::translate("calldesk", "录音 · 已转写");
                 rec_color = "#1F53C9";
             } else if (r.transcript_status == "pending" || r.transcript_status == "processing") {
-                recinfo = QStringLiteral("录音 · 转写中");
+                recinfo = QCoreApplication::translate("calldesk", "录音 · 转写中");
                 rec_color = "#9A5B00";
             } else if (r.transcript_status == "failed") {
-                recinfo = QStringLiteral("录音 · 转写失败");
+                recinfo = QCoreApplication::translate("calldesk", "录音 · 转写失败");
                 rec_color = "#C62828";
             } else {
-                recinfo = QStringLiteral("录音");
+                recinfo = QCoreApplication::translate("calldesk", "录音");
                 rec_color = "#1F53C9";
             }
         } else if (r.caller_kind == "extension") {
-            recinfo = QStringLiteral("内线未录音");
+            recinfo = QCoreApplication::translate("calldesk", "内线未录音");
             rec_color = "#8B99AD";
         } else {
-            recinfo = QStringLiteral("未产生录音");
+            recinfo = QCoreApplication::translate("calldesk", "未产生录音");
             rec_color = "#8B99AD";
         }
         auto* w5 = new QWidget(table_);
@@ -352,9 +353,9 @@ void HistoryView::reload() {
     }
     if (rows.empty()) {
         // 空状态提示：用表格上方浮层不方便，此处用分页栏文案提示
-        pager_info_->setText(QStringLiteral("共 0 条记录 · 当前筛选条件下没有通话记录"));
+        pager_info_->setText(QCoreApplication::translate("calldesk", "共 0 条记录 · 当前筛选条件下没有通话记录"));
     } else {
-        pager_info_->setText(QStringLiteral("共 %1 条记录 · %2 / %3 页").arg(total_).arg(page_).arg(pages));
+        pager_info_->setText(QCoreApplication::translate("calldesk", "共 %1 条记录 · %2 / %3 页").arg(total_).arg(page_).arg(pages));
     }
     prev_->setEnabled(page_ > 1);
     next_->setEnabled(page_ * page_size_ < total_);
@@ -382,18 +383,18 @@ void HistoryView::export_csv() {
     const auto rows = ctrl_->records().list(q);
     const bool mask = ctrl_->settings().get_bool("recording.mask_sensitive", true);
     const std::string csv = CallRecordRepository::to_csv(rows, mask);
-    const QString target = QFileDialog::getSaveFileName(this, QStringLiteral("导出通话记录"),
-                                                       QDir::homePath() + QStringLiteral("/通话记录.csv"),
-                                                       QStringLiteral("CSV 文件 (*.csv)"));
+    const QString target = QFileDialog::getSaveFileName(this, QCoreApplication::translate("calldesk", "导出通话记录"),
+                                                       QDir::homePath() + QCoreApplication::translate("calldesk", "/通话记录.csv"),
+                                                       QCoreApplication::translate("calldesk", "CSV 文件 (*.csv)"));
     if (target.isEmpty()) return;
     QFile f(target);
     if (!f.open(QIODevice::WriteOnly)) {
-        host_->toast(QStringLiteral("导出失败：%1").arg(f.errorString()), true);
+        host_->toast(QCoreApplication::translate("calldesk", "导出失败：%1").arg(f.errorString()), true);
         return;
     }
     f.write(csv.data(), static_cast<qint64>(csv.size()));
     f.close();
-    host_->toast(QStringLiteral("已导出 %1 条记录到 %2").arg(rows.size()).arg(target));
+    host_->toast(QCoreApplication::translate("calldesk", "已导出 %1 条记录到 %2").arg(rows.size()).arg(target));
 }
 
 void HistoryView::open_row(int row) {
@@ -406,7 +407,7 @@ void HistoryView::open_row(int row) {
     const bool connected = rec.duration_sec > 0 || rec.result == "answered" || rec.result == "ai_done" ||
                            rec.result == "transferred" || !rec.recording_id.empty();
     if (!connected) {
-        host_->toast(QStringLiteral("该记录未接通，未产生录音与转写"));
+        host_->toast(QCoreApplication::translate("calldesk", "该记录未接通，未产生录音与转写"));
         return;
     }
     host_->open_record_drawer(qs(id));

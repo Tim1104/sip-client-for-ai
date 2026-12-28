@@ -16,10 +16,10 @@
 
 ## 当前状态
 
-- ✅ **全部模块已实现**：core 规则、SIP（PJSIP 2.14 真实引擎 + Mock）、媒体桥与双声道录音、AI（Pipecat WS + RTVI）、实时转写与 TXT/SRT 导出、邮件（真实 SMTP SSL/STARTTLS）、遥测（HTTPS）、诊断包（PRD 7.7.3）与 SIP 抓包、更新器、开机自启（macOS LaunchAgent）、系统托盘、Qt 6 桌面 UI（8 视图 + 3 浮层）。
+- ✅ **全部模块已实现**：core 规则、SIP（PJSIP 2.14 真实引擎 + Mock）、媒体桥与双声道录音、AI（Pipecat WS + RTVI）、实时转写与 TXT/SRT 导出、邮件（真实 SMTP SSL/STARTTLS）、遥测（HTTPS）、诊断包（PRD 7.7.3）与 SIP 抓包、更新器、开机自启（macOS LaunchAgent）、系统托盘、Qt 6 桌面 UI（8 视图 + 3 浮层）、**界面国际化（zh-CN 完整 + en 全量，`.ts`/`.qm`）**。
 - 离线单测 **124 组 3905 断言**全部通过（规则 63 断言 + 纯逻辑 124 组）。
-- 待真实环境复测：SIP PBX 注册/通话/DTMF、真实声卡设备枚举与自检、公网 SMTP 授权码发送。
-- 暂缓（按决策）：全局热键、AI 摘要/洞察的协议扩展、崩溃上报（minidump）；Windows/Linux 开机自启与打包。
+- 真实环境已验证：SIP PBX 注册/呼出（200 OK）、SMTP 465/587 发送、声卡枚举回环、AI WebSocket 接听（ai_active=1）。
+- 暂缓（按决策）：全局热键、AI 摘要/洞察的协议扩展、崩溃上报（minidump）。
 
 ## 构建与测试
 
@@ -71,6 +71,28 @@ QTDIR=/path/to/Qt/6.8.3/macos ./scripts/package_macos.sh
 - `dist/CallDesk-AI-<版本>-macOS-<arch>.zip` / `.dmg`（约 45 / 50 MB）
 
 说明：当前为 arm64 单架构、ad-hoc 签名、未公证（首次打开若被 Gatekeeper 拦截：右键 → 打开，或 `xattr -dr com.apple.quarantine "/Applications/CallDesk AI.app"`）。正式发布需 Developer ID 签名 + 公证（`CODESIGN_IDENTITY` 可覆盖签名标识）。
+
+### 5. Windows / Linux 打包
+
+```sh
+# Windows（在 Windows 上以 PowerShell 运行；需 windeployqt）
+powershell -ExecutionPolicy Bypass -File scripts/package_windows.ps1
+
+# Linux（需 linuxdeployqt 或 QTDIR）
+./scripts/package_linux.sh
+```
+
+产物（输出到仓库上一级 `dist/`）：
+- Windows：`dist/windows/CallDesk-AI/`（自包含目录）+ `CallDesk-AI-<版本>-windows-<arch>.zip`
+- Linux：`dist/linux/CallDesk-AI/` + `.tar.gz`；配置 `linuxdeployqt` 时另产出 `.AppImage`
+
+三平台脚本都会拷贝翻译资源（`translations/*.qm`）与许可/第三方声明（`LICENSE`、`COPYING.PJSIP`、`THIRD-PARTY-NOTICES.md`）。
+
+### 6. 国际化（i18n）
+
+- 源码文案经 `lupdate` 提取到 `i18n/calldesk_zh_CN.ts` 与 `i18n/calldesk_en.ts`，`lrelease` 编译为 `.qm` 并随构建部署到 `<exe>/translations/`。
+- 界面语言由设置页「界面语言」（`general.language`，`zh-CN` / `en`）控制，重启后生效；运行时按 `<exe>/translations`、`<bundle>/Resources/translations`、`:/translations` 顺序查找 `.qm`。
+- 更新翻译：改完文案后 `cmake --build build-qt --target update_translations`，再补译 `i18n/calldesk_en.ts` 中 `type="unfinished"` 的条目并重新构建。
 
 ## 目录
 

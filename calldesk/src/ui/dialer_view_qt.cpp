@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 拨号工作台：号码输入与格式化、线路选择与注册状态、拨号盘、呼叫、今日概览、最近通话
+#include <QCoreApplication>
 #include <QComboBox>
 #include <QDateTime>
 #include <QGridLayout>
@@ -31,22 +32,22 @@ DialerView::DialerView(AppController* ctrl, UiHost* host, QWidget* parent)
     lv->setContentsMargins(24, 22, 24, 22);
     lv->setSpacing(14);
 
-    lv->addWidget(label(QStringLiteral("发起呼叫"), 19, 700));
-    lv->addWidget(label(QStringLiteral("输入号码或分机号，选择外呼线路拨打；接通后可由人工或 AI 接管"), 11.5,
+    lv->addWidget(label(QCoreApplication::translate("calldesk", "发起呼叫"), 19, 700));
+    lv->addWidget(label(QCoreApplication::translate("calldesk", "输入号码或分机号，选择外呼线路拨打；接通后可由人工或 AI 接管"), 11.5,
                         400, "#7B8BA3"));
 
     auto* num_row = new QHBoxLayout();
     num_row->setSpacing(8);
     input_ = new QLineEdit(left);
     input_->setProperty("big", true);
-    input_->setPlaceholderText(QStringLiteral("输入号码、分机号，或从联系人选择"));
+    input_->setPlaceholderText(QCoreApplication::translate("calldesk", "输入号码、分机号，或从联系人选择"));
     input_->setMaxLength(40);
-    input_->setAccessibleName(QStringLiteral("被叫号码"));
+    input_->setAccessibleName(QCoreApplication::translate("calldesk", "被叫号码"));
     num_row->addWidget(input_, 1);
     auto* bs = new QPushButton(QStringLiteral("⌫"), left);
     bs->setProperty("kind", "ghost");
     bs->setFixedSize(52, 50);
-    bs->setToolTip(QStringLiteral("删除最后一位"));
+    bs->setToolTip(QCoreApplication::translate("calldesk", "删除最后一位"));
     bs->setCursor(Qt::PointingHandCursor);
     bs->setFocusPolicy(Qt::NoFocus);
     num_row->addWidget(bs);
@@ -54,12 +55,12 @@ DialerView::DialerView(AppController* ctrl, UiHost* host, QWidget* parent)
 
     auto* meta = new QHBoxLayout();
     meta->setSpacing(10);
-    meta->addWidget(label(QStringLiteral("外呼线路"), 12, 500, "#5A6B83"));
+    meta->addWidget(label(QCoreApplication::translate("calldesk", "外呼线路"), 12, 500, "#5A6B83"));
     account_ = new QComboBox(left);
     account_->setMinimumWidth(220);
     account_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     meta->addWidget(account_, 1);
-    reg_chip_ = chip(QStringLiteral("未注册"), "gray", left);
+    reg_chip_ = chip(QCoreApplication::translate("calldesk", "未注册"), "gray", left);
     meta->addWidget(reg_chip_);
     lv->addLayout(meta);
     lv->addSpacing(4);
@@ -102,7 +103,7 @@ DialerView::DialerView(AppController* ctrl, UiHost* host, QWidget* parent)
     }
     lv->addWidget(pad);
 
-    call_btn_ = btn(QStringLiteral("呼叫"), "primary", left);
+    call_btn_ = btn(QCoreApplication::translate("calldesk", "呼叫"), "primary", left);
     call_btn_->setFixedHeight(46);
     lv->addWidget(call_btn_);
     lv->addStretch(1);
@@ -119,9 +120,9 @@ DialerView::DialerView(AppController* ctrl, UiHost* host, QWidget* parent)
     ovl->setContentsMargins(18, 16, 18, 18);
     ovl->setSpacing(12);
     auto* ovh = new QHBoxLayout();
-    ovh->addWidget(label(QStringLiteral("今日概览"), 13.5, 600));
+    ovh->addWidget(label(QCoreApplication::translate("calldesk", "今日概览"), 13.5, 600));
     ovh->addStretch(1);
-    stat_date_ = label(QStringLiteral("实时"), 11.5, 400, "#8B99AD", ov);
+    stat_date_ = label(QCoreApplication::translate("calldesk", "实时"), 11.5, 400, "#8B99AD", ov);
     ovh->addWidget(stat_date_);
     ovl->addLayout(ovh);
     auto* stats = new QHBoxLayout();
@@ -134,9 +135,9 @@ DialerView::DialerView(AppController* ctrl, UiHost* host, QWidget* parent)
         col->addWidget(label(cap, 11, 400, "#7B8BA3", ov));
         stats->addLayout(col, 1);
     };
-    add_stat(QStringLiteral("外呼次数"), stat_out_);
-    add_stat(QStringLiteral("接通率"), stat_rate_);
-    add_stat(QStringLiteral("平均通话"), stat_avg_);
+    add_stat(QCoreApplication::translate("calldesk", "外呼次数"), stat_out_);
+    add_stat(QCoreApplication::translate("calldesk", "接通率"), stat_rate_);
+    add_stat(QCoreApplication::translate("calldesk", "平均通话"), stat_avg_);
     ovl->addLayout(stats);
     sv->addWidget(ov);
 
@@ -145,9 +146,9 @@ DialerView::DialerView(AppController* ctrl, UiHost* host, QWidget* parent)
     rv->setContentsMargins(18, 16, 18, 14);
     rv->setSpacing(8);
     auto* rh = new QHBoxLayout();
-    rh->addWidget(label(QStringLiteral("最近通话"), 13.5, 600));
+    rh->addWidget(label(QCoreApplication::translate("calldesk", "最近通话"), 13.5, 600));
     rh->addStretch(1);
-    auto* more = btn(QStringLiteral("全部 ›"), "link", rc);
+    auto* more = btn(QCoreApplication::translate("calldesk", "全部 ›"), "link", rc);
     more->setFocusPolicy(Qt::NoFocus);
     connect(more, &QPushButton::clicked, this, [this]() {
         if (host_) host_->navigate("history");
@@ -172,7 +173,7 @@ DialerView::DialerView(AppController* ctrl, UiHost* host, QWidget* parent)
         if (!ctrl_) return;
         const std::string id = ss(account_->currentData().toString());
         if (id.empty()) {
-            set_chip(reg_chip_, QStringLiteral("无可用线路"), "gray");
+            set_chip(reg_chip_, QCoreApplication::translate("calldesk", "无可用线路"), "gray");
             return;
         }
         const sip::RegRuntime rt = ctrl_->sip().registration(id);
@@ -186,13 +187,13 @@ DialerView::DialerView(AppController* ctrl, UiHost* host, QWidget* parent)
             else codec = qs(c0);
         }
         if (rt.state == sip::RegState::Registered)
-            set_chip(reg_chip_, QStringLiteral("● 已注册 · %1").arg(codec), "green");
+            set_chip(reg_chip_, QCoreApplication::translate("calldesk", "● 已注册 · %1").arg(codec), "green");
         else if (rt.state == sip::RegState::Registering)
-            set_chip(reg_chip_, QStringLiteral("注册中…"), "amber");
+            set_chip(reg_chip_, QCoreApplication::translate("calldesk", "注册中…"), "amber");
         else if (rt.state == sip::RegState::Failed || rt.state == sip::RegState::Expired)
-            set_chip(reg_chip_, QStringLiteral("注册失败"), "red");
+            set_chip(reg_chip_, QCoreApplication::translate("calldesk", "注册失败"), "red");
         else
-            set_chip(reg_chip_, QStringLiteral("未启用"), "gray");
+            set_chip(reg_chip_, QCoreApplication::translate("calldesk", "未启用"), "gray");
     });
     refresh();
 }
@@ -236,21 +237,21 @@ void DialerView::do_backspace() {
 void DialerView::do_dial() {
     const QString raw = raw_number();
     if (raw.isEmpty()) {
-        host_->toast(QStringLiteral("请输入号码"), true);
+        host_->toast(QCoreApplication::translate("calldesk", "请输入号码"), true);
         return;
     }
     if (!is_valid_dial_number(ss(raw))) {
-        host_->toast(QStringLiteral("号码格式不正确：仅支持数字、*、# 与 +"), true);
+        host_->toast(QCoreApplication::translate("calldesk", "号码格式不正确：仅支持数字、*、# 与 +"), true);
         return;
     }
     const std::string acc_id = ss(account_->currentData().toString());
     if (acc_id.empty()) {
-        host_->toast(QStringLiteral("没有可用的外呼线路，请先在「账号与线路」启用线路"), true);
+        host_->toast(QCoreApplication::translate("calldesk", "没有可用的外呼线路，请先在「账号与线路」启用线路"), true);
         return;
     }
     const sip::RegRuntime rt = ctrl_->sip().registration(acc_id);
     if (rt.state != sip::RegState::Registered) {
-        host_->toast(QStringLiteral("线路未注册，无法呼叫"), true);
+        host_->toast(QCoreApplication::translate("calldesk", "线路未注册，无法呼叫"), true);
         return;
     }
     host_->dial_number(raw, qs(acc_id));
@@ -259,7 +260,7 @@ void DialerView::do_dial() {
 void DialerView::refresh() {
     if (!ctrl_) return;
     const int64_t now = QDateTime::currentMSecsSinceEpoch();
-    if (stat_date_) stat_date_->setText(fmt_month_day(now) + QStringLiteral(" 实时"));
+    if (stat_date_) stat_date_->setText(fmt_month_day(now) + QCoreApplication::translate("calldesk", " 实时"));
 
     const TodayStats st = ctrl_->records().stats_today(now);
     stat_out_->setText(QString::number(st.outbound_count));
@@ -277,10 +278,10 @@ void DialerView::refresh() {
             if (!a.enabled) continue;
             const QString name = qs(a.name.empty() ? a.username : a.name);
             const bool is_default = a.is_default_outbound;
-            account_->addItem(is_default ? name + QStringLiteral("（默认）") : name, qs(a.id));
+            account_->addItem(is_default ? name + QCoreApplication::translate("calldesk", "（默认）") : name, qs(a.id));
             if (is_default) default_label = qs(a.id);
         }
-        if (account_->count() == 0) account_->addItem(QStringLiteral("暂无可用线路"), QString());
+        if (account_->count() == 0) account_->addItem(QCoreApplication::translate("calldesk", "暂无可用线路"), QString());
         int idx = account_->findData(keep);
         if (idx < 0) idx = account_->findData(default_label);
         if (idx < 0) idx = 0;
@@ -290,7 +291,7 @@ void DialerView::refresh() {
     {
         const std::string id = ss(account_->currentData().toString());
         if (id.empty()) {
-            set_chip(reg_chip_, QStringLiteral("无可用线路"), "gray");
+            set_chip(reg_chip_, QCoreApplication::translate("calldesk", "无可用线路"), "gray");
         } else {
             const sip::RegRuntime rt = ctrl_->sip().registration(id);
             QString codec = QStringLiteral("G.711A");
@@ -303,13 +304,13 @@ void DialerView::refresh() {
                 else codec = qs(c0);
             }
             if (rt.state == sip::RegState::Registered)
-                set_chip(reg_chip_, QStringLiteral("● 已注册 · %1").arg(codec), "green");
+                set_chip(reg_chip_, QCoreApplication::translate("calldesk", "● 已注册 · %1").arg(codec), "green");
             else if (rt.state == sip::RegState::Registering)
-                set_chip(reg_chip_, QStringLiteral("注册中…"), "amber");
+                set_chip(reg_chip_, QCoreApplication::translate("calldesk", "注册中…"), "amber");
             else if (rt.state == sip::RegState::Failed || rt.state == sip::RegState::Expired)
-                set_chip(reg_chip_, QStringLiteral("注册失败"), "red");
+                set_chip(reg_chip_, QCoreApplication::translate("calldesk", "注册失败"), "red");
             else
-                set_chip(reg_chip_, QStringLiteral("未启用"), "gray");
+                set_chip(reg_chip_, QCoreApplication::translate("calldesk", "未启用"), "gray");
         }
     }
 
@@ -321,7 +322,7 @@ void DialerView::refresh() {
         }
         const auto rows = ctrl_->records().recent(4);
         if (rows.empty()) {
-            auto* empty = label(QStringLiteral("暂无通话记录，完成一通电话后会显示在这里"), 12, 400, "#8B99AD",
+            auto* empty = label(QCoreApplication::translate("calldesk", "暂无通话记录，完成一通电话后会显示在这里"), 12, 400, "#8B99AD",
                                 recent_box_);
             empty->setWordWrap(true);
             empty->setContentsMargins(2, 8, 2, 8);
@@ -372,7 +373,7 @@ void DialerView::refresh() {
             act->setFixedSize(30, 30);
             act->setCursor(Qt::PointingHandCursor);
             act->setFocusPolicy(Qt::NoFocus);
-            act->setToolTip(QStringLiteral("回拨：填入号码"));
+            act->setToolTip(QCoreApplication::translate("calldesk", "回拨：填入号码"));
             rl->addWidget(act);
 
             const QString fill = qs(format_dial_display(rec.number));

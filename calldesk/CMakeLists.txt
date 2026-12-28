@@ -71,6 +71,37 @@ if(CALLDESK_WITH_QT)
     endif()
     target_link_libraries(calldesk PRIVATE calldesk_core
       Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Qt6::WebSockets Qt6::Sql Qt6::Multimedia)
+
+    # ---- 国际化（lupdate 提取 / lrelease 编译 .qm；默认 zh-CN，en 为 P2 全量）----
+    find_package(Qt6 6.5 QUIET COMPONENTS LinguistTools)
+    if(Qt6LinguistTools_FOUND)
+      set(CALLDESK_TS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/i18n")
+      set(CALLDESK_TS_FILES
+        "${CALLDESK_TS_DIR}/calldesk_zh_CN.ts"
+        "${CALLDESK_TS_DIR}/calldesk_en.ts")
+      # 手动更新翻译：cmake --build . --target update_translations
+      add_custom_target(update_translations
+        COMMAND Qt6::lupdate -locations relative -no-obsolete
+          ${CALLDESK_QT_SOURCES} -ts ${CALLDESK_TS_FILES}
+        COMMENT "lupdate：从源码提取可翻译字符串到 .ts"
+        VERBATIM)
+      qt_add_lrelease(calldesk QM_FILES_OUTPUT_VARIABLE CALLDESK_QM_FILES
+        TS_FILES ${CALLDESK_TS_FILES})
+      add_custom_target(translations DEPENDS ${CALLDESK_QM_FILES})
+      add_dependencies(calldesk translations)
+      foreach(qm IN LISTS CALLDESK_QM_FILES)
+        get_filename_component(qm_name "${qm}" NAME)
+        # 部署 .qm 到构建目录 translations/ 子目录（运行时搜索路径之一）
+        add_custom_command(TARGET calldesk POST_BUILD
+          COMMAND ${CMAKE_COMMAND} -E make_directory
+            "$<TARGET_FILE_DIR:calldesk>/translations"
+          COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${qm}" "$<TARGET_FILE_DIR:calldesk>/translations/${qm_name}"
+          COMMENT "部署翻译 ${qm_name}")
+      endforeach()
+    else()
+      message(STATUS "Qt6 LinguistTools not found — skipping .ts/.qm translation build")
+    endif()
   else()
     message(STATUS "Qt6 not found — skipping client UI target (core library + tests still build)")
   endif()

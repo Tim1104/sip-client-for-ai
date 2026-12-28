@@ -2,6 +2,7 @@
 // 通话详情抽屉：记录头、录音播放器（倍速/拖动）、转写全文 / AI 摘要 / 客户资料、下载/导出/诊断/复制
 #include <QApplication>
 #include <QClipboard>
+#include <QCoreApplication>
 #include <QComboBox>
 #include <QDateTime>
 #include <QDir>
@@ -101,7 +102,7 @@ PlayerWidget::PlayerWidget(QWidget* parent) : QWidget(parent) {
     });
     connect(player_, &QMediaPlayer::errorOccurred, this, [this](QMediaPlayer::Error, const QString& err) {
         if (path_.isEmpty()) return;
-        note_label_->setText(QStringLiteral("无法播放录音：") + err);
+        note_label_->setText(QCoreApplication::translate("calldesk", "无法播放录音：") + err);
         play_btn_->setText(QStringLiteral("▶"));
     });
 }
@@ -133,7 +134,7 @@ void PlayerWidget::set_source(const QString& path, int duration_sec, const QStri
     if (play_btn_) play_btn_->setText(QStringLiteral("▶"));
     if (path_.isEmpty() || !QFile::exists(path_)) {
         if (play_btn_) play_btn_->setEnabled(false);
-        if (!path_.isEmpty()) set_note(QStringLiteral("录音文件不存在或已被清理"));
+        if (!path_.isEmpty()) set_note(QCoreApplication::translate("calldesk", "录音文件不存在或已被清理"));
         loading_ = false;
         return;
     }
@@ -168,14 +169,14 @@ namespace {
 
 QString esc_html(const QString& s) { return s.toHtmlEscaped(); }
 
-QString build_transcript_html(const Transcript& tr, bool mask) {
-    if (tr.segments.empty()) return QStringLiteral("<p style='color:#8B99AD'>暂无转写内容</p>");
+QString build_transcript_html(const Transcript& t, bool mask) {
+    if (t.segments.empty()) return QCoreApplication::translate("calldesk", "<p style='color:#8B99AD'>暂无转写内容</p>");
     QString html;
-    for (const auto& s : tr.segments) {
+    for (const auto& s : t.segments) {
         const std::string raw = mask ? mask_sensitive_text(s.text) : s.text;
         const bool ai = s.speaker == "ai";
         const bool agent = s.speaker == "agent";
-        const QString tag = ai ? QStringLiteral("AI") : (agent ? QStringLiteral("人工") : QStringLiteral("客户"));
+        const QString tag = ai ? QStringLiteral("AI") : (agent ? QCoreApplication::translate("calldesk", "人工") : QCoreApplication::translate("calldesk", "客户"));
         const QString bg = ai ? QStringLiteral("#F0ECFF") : (agent ? QStringLiteral("#EAF1FF") : QStringLiteral("#F0F3F8"));
         const QString fg = ai ? QStringLiteral("#5338D6") : (agent ? QStringLiteral("#1F53C9") : QStringLiteral("#5A6B83"));
         html += QStringLiteral(
@@ -211,7 +212,7 @@ RecordDrawer::RecordDrawer(AppController* ctrl, UiHost* host, QWidget* parent)
     auto* hh = new QHBoxLayout(head);
     hh->setContentsMargins(18, 16, 12, 12);
     hh->setSpacing(10);
-    avatar_ = new Avatar(QStringLiteral("客"), 42, head);
+    avatar_ = new Avatar(QCoreApplication::translate("calldesk", "客"), 42, head);
     hh->addWidget(avatar_);
     auto* hv = new QVBoxLayout();
     hv->setContentsMargins(0, 0, 0, 0);
@@ -228,7 +229,7 @@ RecordDrawer::RecordDrawer(AppController* ctrl, UiHost* host, QWidget* parent)
     meta_ = label(QString(), 11.5, 400, "#7B8BA3", head);
     hv->addWidget(meta_);
     hh->addLayout(hv, 1);
-    auto* close_btn = icon_btn(QStringLiteral("✕"), QStringLiteral("关闭详情"), head);
+    auto* close_btn = icon_btn(QStringLiteral("✕"), QCoreApplication::translate("calldesk", "关闭详情"), head);
     close_btn->setFocusPolicy(Qt::NoFocus);
     hh->addWidget(close_btn, 0, Qt::AlignTop);
     v->addWidget(head);
@@ -247,9 +248,9 @@ RecordDrawer::RecordDrawer(AppController* ctrl, UiHost* host, QWidget* parent)
     auto* th = new QHBoxLayout(tw);
     th->setContentsMargins(3, 3, 3, 3);
     th->setSpacing(3);
-    tab_tr_ = btn(QStringLiteral("转写全文"), "tab", tw);
-    tab_sum_ = btn(QStringLiteral("AI 摘要"), "tab", tw);
-    tab_cust_ = btn(QStringLiteral("客户资料"), "tab", tw);
+    tab_tr_ = btn(QCoreApplication::translate("calldesk", "转写全文"), "tab", tw);
+    tab_sum_ = btn(QCoreApplication::translate("calldesk", "AI 摘要"), "tab", tw);
+    tab_cust_ = btn(QCoreApplication::translate("calldesk", "客户资料"), "tab", tw);
     for (auto* t : {tab_tr_, tab_sum_, tab_cust_}) {
         t->setCheckable(true);
         t->setAutoExclusive(true);
@@ -281,7 +282,7 @@ RecordDrawer::RecordDrawer(AppController* ctrl, UiHost* host, QWidget* parent)
     make_page(cust_box_);
     bv->addWidget(panes_, 1);
 
-    auto* foot_note = label(QStringLiteral("转写与摘要由 AI 服务生成 · 已按留存策略保存"), 11, 400, "#8B99AD", body);
+    auto* foot_note = label(QCoreApplication::translate("calldesk", "转写与摘要由 AI 服务生成 · 已按留存策略保存"), 11, 400, "#8B99AD", body);
     foot_note->setAlignment(Qt::AlignCenter);
     bv->addWidget(foot_note);
     v->addWidget(body, 1);
@@ -291,10 +292,10 @@ RecordDrawer::RecordDrawer(AppController* ctrl, UiHost* host, QWidget* parent)
     auto* fh = new QHBoxLayout(foot);
     fh->setContentsMargins(14, 8, 14, 14);
     fh->setSpacing(6);
-    btn_download_ = btn(QStringLiteral("下载录音"), "ghost", foot);
-    btn_export_ = btn(QStringLiteral("导出转写"), "ghost", foot);
-    btn_diag_ = btn(QStringLiteral("诊断日志"), "ghost", foot);
-    btn_copy_ = btn(QStringLiteral("复制摘要"), "primary", foot);
+    btn_download_ = btn(QCoreApplication::translate("calldesk", "下载录音"), "ghost", foot);
+    btn_export_ = btn(QCoreApplication::translate("calldesk", "导出转写"), "ghost", foot);
+    btn_diag_ = btn(QCoreApplication::translate("calldesk", "诊断日志"), "ghost", foot);
+    btn_copy_ = btn(QCoreApplication::translate("calldesk", "复制摘要"), "primary", foot);
     for (auto* b : {btn_download_, btn_export_, btn_diag_, btn_copy_}) {
         b->setFixedHeight(32);
         b->setFocusPolicy(Qt::NoFocus);
@@ -313,37 +314,37 @@ RecordDrawer::RecordDrawer(AppController* ctrl, UiHost* host, QWidget* parent)
         if (!ctrl_ || record_id_.isEmpty()) return;
         CallRecord rec;
         if (!ctrl_->records().get(ss(record_id_), rec) || rec.recording_id.empty()) {
-            host_->toast(QStringLiteral("该通话没有录音文件"), true);
+            host_->toast(QCoreApplication::translate("calldesk", "该通话没有录音文件"), true);
             return;
         }
         RecordingRow row;
         if (!ctrl_->recordings().get(rec.recording_id, row) || !QFile::exists(qs(row.file_path))) {
-            host_->toast(QStringLiteral("录音文件不存在或已被清理"), true);
+            host_->toast(QCoreApplication::translate("calldesk", "录音文件不存在或已被清理"), true);
             return;
         }
         const QString target = QFileDialog::getSaveFileName(
-            this, QStringLiteral("下载录音"), QDir::homePath() + QStringLiteral("/") + qs(row.file_name),
-            QStringLiteral("WAV 录音 (*.wav);;所有文件 (*)"));
+            this, QCoreApplication::translate("calldesk", "下载录音"), QDir::homePath() + QStringLiteral("/") + qs(row.file_name),
+            QCoreApplication::translate("calldesk", "WAV 录音 (*.wav);;所有文件 (*)"));
         if (target.isEmpty()) return;
         if (QFile::exists(target)) QFile::remove(target);
         if (QFile::copy(qs(row.file_path), target))
-            host_->toast(QStringLiteral("录音已保存：%1").arg(target));
+            host_->toast(QCoreApplication::translate("calldesk", "录音已保存：%1").arg(target));
         else
-            host_->toast(QStringLiteral("保存录音失败，请检查目标目录权限"), true);
+            host_->toast(QCoreApplication::translate("calldesk", "保存录音失败，请检查目标目录权限"), true);
     });
 
     connect(btn_export_, &QPushButton::clicked, this, [this]() {
         if (!ctrl_ || record_id_.isEmpty()) return;
-        Transcript tr;
-        if (!ctrl_->transcripts().load_by_call_record(ss(record_id_), tr) || tr.segments.empty()) {
-            host_->toast(QStringLiteral("该通话暂无转写内容"), true);
+        Transcript ts;
+        if (!ctrl_->transcripts().load_by_call_record(ss(record_id_), ts) || ts.segments.empty()) {
+            host_->toast(QCoreApplication::translate("calldesk", "该通话暂无转写内容"), true);
             return;
         }
-        const QString base = QDir::homePath() + QStringLiteral("/转写-") + record_id_;
+        const QString base = QDir::homePath() + QCoreApplication::translate("calldesk", "/转写-") + record_id_;
         QString selected_filter;
         QString target = QFileDialog::getSaveFileName(
-            this, QStringLiteral("导出转写"), base + QStringLiteral(".txt"),
-            QStringLiteral("文本文件 (*.txt);;SRT 字幕 (*.srt)"), &selected_filter);
+            this, QCoreApplication::translate("calldesk", "导出转写"), base + QStringLiteral(".txt"),
+            QCoreApplication::translate("calldesk", "文本文件 (*.txt);;SRT 字幕 (*.srt)"), &selected_filter);
         if (target.isEmpty()) return;
         const bool srt_filter = selected_filter.contains(QStringLiteral("*.srt"));
         bool srt = target.endsWith(QStringLiteral(".srt"), Qt::CaseInsensitive);
@@ -353,24 +354,24 @@ RecordDrawer::RecordDrawer(AppController* ctrl, UiHost* host, QWidget* parent)
         }
         const bool mask = ctrl_->settings().get_bool("recording.mask_sensitive", true);
         const std::string out =
-            srt ? format_transcript_srt(tr, mask)
-                : format_transcript_txt(tr, "通话记录 " + ss(record_id_) + " 转写", mask);
+            srt ? format_transcript_srt(ts, mask)
+                : format_transcript_txt(ts, QCoreApplication::translate("calldesk", "通话记录 %1 转写").arg(record_id_).toStdString(), mask);
         QFile f(target);
         if (!f.open(QIODevice::WriteOnly)) {
-            host_->toast(QStringLiteral("导出失败：%1").arg(f.errorString()), true);
+            host_->toast(QCoreApplication::translate("calldesk", "导出失败：%1").arg(f.errorString()), true);
             return;
         }
         f.write(QByteArray::fromStdString(out));
         f.close();
-        host_->toast(srt ? QStringLiteral("转写字幕已导出为 SRT：%1").arg(target)
-                         : QStringLiteral("转写文本已导出为 TXT：%1").arg(target));
+        host_->toast(srt ? QCoreApplication::translate("calldesk", "转写字幕已导出为 SRT：%1").arg(target)
+                         : QCoreApplication::translate("calldesk", "转写文本已导出为 TXT：%1").arg(target));
     });
 
     connect(btn_diag_, &QPushButton::clicked, this, [this]() {
         if (!ctrl_ || record_id_.isEmpty()) return;
         const diagnostics::DiagConfig cfg = ctrl_->diag().config();
         if (!cfg.sip_on && !cfg.debug_on) {
-            host_->toast(QStringLiteral("未开启日志采集：请先在 设置 → 日志与诊断 开启 SIP UDP 通讯日志或调试日志"), true);
+            host_->toast(QCoreApplication::translate("calldesk", "未开启日志采集：请先在 设置 → 日志与诊断 开启 SIP UDP 通讯日志或调试日志"), true);
             return;
         }
         CallRecord rec;
@@ -387,60 +388,60 @@ RecordDrawer::RecordDrawer(AppController* ctrl, UiHost* host, QWidget* parent)
         req.number = rec.number;
         req.sysinfo = collect_sysinfo(*ctrl_);
         const bool mask = ctrl_->settings().get_bool("recording.mask_sensitive", true);
-        Transcript tr;
-        if (ctrl_->transcripts().load_by_call_record(rec.id, tr)) {
-            req.transcript_text = format_transcript_txt(tr, "通话记录 " + rec.id + " 转写", mask);
-            req.transcript_segments = static_cast<int>(tr.segments.size());
+        Transcript ts;
+        if (ctrl_->transcripts().load_by_call_record(rec.id, ts)) {
+            req.transcript_text = format_transcript_txt(ts, QCoreApplication::translate("calldesk", "通话记录 %1 转写").arg(qs(rec.id)).toStdString(), mask);
+            req.transcript_segments = static_cast<int>(ts.segments.size());
         }
         const diagnostics::BundleResult res = ctrl_->export_diag_bundle(req);
         if (res.ok) {
-            host_->toast(QStringLiteral("已导出该通通话诊断日志：%1（SIP 报文 %2 条 · AI 通讯 %3 条 · 转写 %4 段）")
+            host_->toast(QCoreApplication::translate("calldesk", "已导出该通通话诊断日志：%1（SIP 报文 %2 条 · AI 通讯 %3 条 · 转写 %4 段）")
                              .arg(qs(res.zip_name))
                              .arg(res.pcap_packets)
                              .arg(res.ai_events)
                              .arg(req.transcript_segments));
         } else {
-            host_->toast(QStringLiteral("导出诊断日志失败：%1")
-                             .arg(res.error.empty() ? QStringLiteral("写入文件失败") : qs(res.error)),
+            host_->toast(QCoreApplication::translate("calldesk", "导出诊断日志失败：%1")
+                             .arg(res.error.empty() ? QCoreApplication::translate("calldesk", "写入文件失败") : qs(res.error)),
                          true);
         }
     });
 
     connect(btn_copy_, &QPushButton::clicked, this, [this]() {
         if (!ctrl_ || record_id_.isEmpty()) return;
-        Transcript tr;
-        if (!ctrl_->transcripts().load_by_call_record(ss(record_id_), tr)) {
-            host_->toast(QStringLiteral("该通话暂无 AI 摘要可复制"), true);
+        Transcript ts;
+        if (!ctrl_->transcripts().load_by_call_record(ss(record_id_), ts)) {
+            host_->toast(QCoreApplication::translate("calldesk", "该通话暂无 AI 摘要可复制"), true);
             return;
         }
-        const TranscriptSummary& s = tr.summary;
+        const TranscriptSummary& s = ts.summary;
         QString text;
-        if (!s.intent.empty()) text += QStringLiteral("意图：") + qs(s.intent) + QStringLiteral("\n");
+        if (!s.intent.empty()) text += QCoreApplication::translate("calldesk", "意图：") + qs(s.intent) + QStringLiteral("\n");
         if (!s.sentiment.empty()) {
-            text += QStringLiteral("情绪：") + qs(s.sentiment);
+            text += QCoreApplication::translate("calldesk", "情绪：") + qs(s.sentiment);
             if (!s.sentiment_end.empty()) text += QStringLiteral(" → ") + qs(s.sentiment_end);
             text += QStringLiteral("\n");
         }
         if (!s.work_orders.empty()) {
-            text += QStringLiteral("工单：");
+            text += QCoreApplication::translate("calldesk", "工单：");
             for (size_t i = 0; i < s.work_orders.size(); ++i)
                 text += (i ? QStringLiteral("、") : QString()) + qs(s.work_orders[i]);
             text += QStringLiteral("\n");
         }
         if (!s.key_points.empty()) {
-            text += QStringLiteral("关键信息：\n");
+            text += QCoreApplication::translate("calldesk", "关键信息：\n");
             for (const auto& k : s.key_points) text += QStringLiteral("- ") + qs(k) + QStringLiteral("\n");
         }
         if (!s.follow_ups.empty()) {
-            text += QStringLiteral("建议后续动作：\n");
+            text += QCoreApplication::translate("calldesk", "建议后续动作：\n");
             for (const auto& k : s.follow_ups) text += QStringLiteral("- ") + qs(k) + QStringLiteral("\n");
         }
         if (text.isEmpty()) {
-            host_->toast(QStringLiteral("该通话暂无 AI 摘要可复制"), true);
+            host_->toast(QCoreApplication::translate("calldesk", "该通话暂无 AI 摘要可复制"), true);
             return;
         }
         if (QClipboard* cb = QGuiApplication::clipboard()) cb->setText(text);
-        host_->toast(QStringLiteral("已复制 AI 摘要到剪贴板"));
+        host_->toast(QCoreApplication::translate("calldesk", "已复制 AI 摘要到剪贴板"));
     });
 }
 
@@ -479,65 +480,65 @@ void RecordDrawer::load() {
     const auto colors = avatar_colors(rec.contact_name.empty() ? rec.number : rec.contact_name);
     avatar_->set_colors(colors.first, colors.second);
     if (rec.transcript_status == "done")
-        set_chip(chip_, QStringLiteral("已转写"), "purple");
+        set_chip(chip_, QCoreApplication::translate("calldesk", "已转写"), "purple");
     else if (rec.transcript_status == "pending" || rec.transcript_status == "processing")
-        set_chip(chip_, QStringLiteral("转写中"), "amber");
+        set_chip(chip_, QCoreApplication::translate("calldesk", "转写中"), "amber");
     else if (rec.transcript_status == "failed")
-        set_chip(chip_, QStringLiteral("转写失败"), "red");
+        set_chip(chip_, QCoreApplication::translate("calldesk", "转写失败"), "red");
     else if (!rec.recording_id.empty())
-        set_chip(chip_, QStringLiteral("录音"), "blue");
+        set_chip(chip_, QCoreApplication::translate("calldesk", "录音"), "blue");
     else
         set_chip(chip_, result_label(rec.result), result_chip_kind(rec.result));
-    meta_->setText(disp_num + QStringLiteral(" · ") + fmt_datetime(rec.started_at) + QStringLiteral(" · 时长 ") +
+    meta_->setText(disp_num + QStringLiteral(" · ") + fmt_datetime(rec.started_at) + QCoreApplication::translate("calldesk", " · 时长 ") +
                    dur_sec(rec.duration_sec));
 
     // 录音
     RecordingRow row;
     const bool has_rec = !rec.recording_id.empty() && ctrl_->recordings().get(rec.recording_id, row);
     if (has_rec) {
-        QString note = QStringLiteral("录音已本地留存");
+        QString note = QCoreApplication::translate("calldesk", "录音已本地留存");
         if (row.retention_until > 0)
-            note += QStringLiteral(" · 保留至 ") + fmt_date(row.retention_until);
+            note += QCoreApplication::translate("calldesk", " · 保留至 ") + fmt_date(row.retention_until);
         else
-            note += QStringLiteral(" · 长期保存");
+            note += QCoreApplication::translate("calldesk", " · 长期保存");
         const int dur = rec.duration_sec > 0 ? rec.duration_sec : row.duration_sec;
         player_->set_source(qs(row.file_path), dur, note);
         btn_download_->setEnabled(QFile::exists(qs(row.file_path)));
     } else {
-        player_->set_source(QString(), rec.duration_sec, QStringLiteral("未产生录音 · 仅记录通话信息"));
+        player_->set_source(QString(), rec.duration_sec, QCoreApplication::translate("calldesk", "未产生录音 · 仅记录通话信息"));
         btn_download_->setEnabled(false);
     }
 
     // 转写与摘要
-    Transcript tr;
-    bool has_tr = ctrl_->transcripts().load_by_call_record(rec.id, tr);
-    if (!has_tr && has_rec && !row.id.empty()) has_tr = ctrl_->transcripts().load(row.id, tr);
+    Transcript ts;
+    bool has_tr = ctrl_->transcripts().load_by_call_record(rec.id, ts);
+    if (!has_tr && has_rec && !row.id.empty()) has_tr = ctrl_->transcripts().load(row.id, ts);
     const bool mask = ctrl_->settings().get_bool("recording.mask_sensitive", true);
-    tr_box_->setText(has_tr ? build_transcript_html(tr, mask)
-                            : QStringLiteral("<p style='color:#8B99AD'>暂无转写内容</p>"));
+    tr_box_->setText(has_tr ? build_transcript_html(ts, mask)
+                            : QCoreApplication::translate("calldesk", "<p style='color:#8B99AD'>暂无转写内容</p>"));
 
     // 摘要
     QString sum_html;
     if (has_tr) {
-        const TranscriptSummary& s = tr.summary;
+        const TranscriptSummary& s = ts.summary;
         const bool has_sum = !s.intent.empty() || !s.sentiment.empty() || !s.key_points.empty() ||
                              !s.follow_ups.empty() || !s.work_orders.empty();
         if (has_sum) {
             sum_html += QStringLiteral("<p>");
             if (!s.intent.empty())
-                sum_html += QStringLiteral("<span style='background:#EAF1FF; color:#1F53C9; font-size:11px; "
-                                           "font-weight:600;'>&nbsp;意图：%1&nbsp;</span>&nbsp; ")
+                sum_html += QCoreApplication::translate("calldesk", "<span style='background:#EAF1FF; color:#1F53C9; font-size:11px; "
+                               "font-weight:600;'>&nbsp;意图：%1&nbsp;</span>&nbsp; ")
                                 .arg(esc_html(qs(s.intent)));
             if (!s.sentiment.empty()) {
                 QString snt = esc_html(qs(s.sentiment));
                 if (!s.sentiment_end.empty()) snt += QStringLiteral(" → ") + esc_html(qs(s.sentiment_end));
-                sum_html += QStringLiteral("<span style='background:#FFF4DF; color:#9A5B00; font-size:11px; "
-                                           "font-weight:600;'>&nbsp;情绪：%1&nbsp;</span>&nbsp; ")
+                sum_html += QCoreApplication::translate("calldesk", "<span style='background:#FFF4DF; color:#9A5B00; font-size:11px; "
+                               "font-weight:600;'>&nbsp;情绪：%1&nbsp;</span>&nbsp; ")
                                 .arg(snt);
             }
             for (const auto& w : s.work_orders)
-                sum_html += QStringLiteral("<span style='background:#E7F7EE; color:#0B7F3D; font-size:11px; "
-                                           "font-weight:600;'>&nbsp;工单 %1&nbsp;</span>&nbsp; ")
+                sum_html += QCoreApplication::translate("calldesk", "<span style='background:#E7F7EE; color:#0B7F3D; font-size:11px; "
+                               "font-weight:600;'>&nbsp;工单 %1&nbsp;</span>&nbsp; ")
                                 .arg(esc_html(qs(w)));
             sum_html += QStringLiteral("</p>");
             auto section = [&](const QString& title, const std::vector<std::string>& items) {
@@ -550,12 +551,12 @@ void RecordDrawer::load() {
                                 esc_html(qs(it)) + QStringLiteral("</li>");
                 sum_html += QStringLiteral("</ul>");
             };
-            section(QStringLiteral("关键信息"), s.key_points);
-            section(QStringLiteral("建议后续动作"), s.follow_ups);
+            section(QCoreApplication::translate("calldesk", "关键信息"), s.key_points);
+            section(QCoreApplication::translate("calldesk", "建议后续动作"), s.follow_ups);
         }
     }
     if (sum_html.isEmpty())
-        sum_box_->setText(QStringLiteral("<p style='color:#8B99AD'>暂无 AI 摘要（转写完成且 AI 服务生成摘要后显示）</p>"));
+        sum_box_->setText(QCoreApplication::translate("calldesk", "<p style='color:#8B99AD'>暂无 AI 摘要（转写完成且 AI 服务生成摘要后显示）</p>"));
     else
         sum_box_->setText(sum_html);
 
@@ -567,23 +568,23 @@ void RecordDrawer::load() {
         QString tags;
         for (size_t i = 0; i < c.tags.size(); ++i) tags += (i ? QStringLiteral("、") : QString()) + qs(c.tags[i]);
         QString html = QStringLiteral("<table width='100%' cellspacing='0' cellpadding='0'>");
-        html += kv_row(QStringLiteral("客户姓名"), esc_html(qs(c.name)));
-        if (!c.label.empty()) html += kv_row(QStringLiteral("客户类型"), esc_html(qs(c.label)));
-        if (!c.number.empty()) html += kv_row(QStringLiteral("号码"), esc_html(qs(format_dial_display(c.number))));
-        if (!c.company.empty()) html += kv_row(QStringLiteral("公司"), esc_html(qs(c.company)));
-        if (!c.title.empty()) html += kv_row(QStringLiteral("职位"), esc_html(qs(c.title)));
-        if (!tags.isEmpty()) html += kv_row(QStringLiteral("标签"), esc_html(tags));
-        if (c.ai_whitelist) html += kv_row(QStringLiteral("AI 白名单"), QStringLiteral("是"));
-        if (!c.note.empty()) html += kv_row(QStringLiteral("备注"), esc_html(qs(c.note)));
-        html += kv_row(QStringLiteral("客户编号"), QStringLiteral("<span style='font-family:Menlo,monospace'>%1</span>")
+        html += kv_row(QCoreApplication::translate("calldesk", "客户姓名"), esc_html(qs(c.name)));
+        if (!c.label.empty()) html += kv_row(QCoreApplication::translate("calldesk", "客户类型"), esc_html(qs(c.label)));
+        if (!c.number.empty()) html += kv_row(QCoreApplication::translate("calldesk", "号码"), esc_html(qs(format_dial_display(c.number))));
+        if (!c.company.empty()) html += kv_row(QCoreApplication::translate("calldesk", "公司"), esc_html(qs(c.company)));
+        if (!c.title.empty()) html += kv_row(QCoreApplication::translate("calldesk", "职位"), esc_html(qs(c.title)));
+        if (!tags.isEmpty()) html += kv_row(QCoreApplication::translate("calldesk", "标签"), esc_html(tags));
+        if (c.ai_whitelist) html += kv_row(QCoreApplication::translate("calldesk", "AI 白名单"), QCoreApplication::translate("calldesk", "是"));
+        if (!c.note.empty()) html += kv_row(QCoreApplication::translate("calldesk", "备注"), esc_html(qs(c.note)));
+        html += kv_row(QCoreApplication::translate("calldesk", "客户编号"), QStringLiteral("<span style='font-family:Menlo,monospace'>%1</span>")
                                                    .arg(esc_html(qs(c.id))));
         const int prior = ctrl_->records().count_by_number(c.number);
-        html += kv_row(QStringLiteral("累计通话"), QStringLiteral("%1 次").arg(prior));
+        html += kv_row(QCoreApplication::translate("calldesk", "累计通话"), QCoreApplication::translate("calldesk", "%1 次").arg(prior));
         html += QStringLiteral("</table>");
         cust_box_->setText(html);
     } else {
-        cust_box_->setText(QStringLiteral("<p style='color:#8B99AD'>未关联联系人</p><p style='font-size:12.5px; "
-                                          "color:#5A6B83'>号码 %1 尚未保存到联系人，可在「联系人 → 新建联系人」中添加。</p>")
+        cust_box_->setText(QCoreApplication::translate("calldesk", "<p style='color:#8B99AD'>未关联联系人</p><p style='font-size:12.5px; "
+                              "color:#5A6B83'>号码 %1 尚未保存到联系人，可在「联系人 → 新建联系人」中添加。</p>")
                                .arg(esc_html(disp_num)));
     }
 }

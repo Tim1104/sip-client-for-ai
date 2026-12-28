@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // AI 接入：服务状态 Hero / 连接生命周期 / 自动策略（转人工目标、兜底号码、触发条件）/ RTVI 事件说明 /
 // 适配器连接配置（地址、Agent ID、API Key、采样率、帧长）
+#include <QCoreApplication>
 #include <QAbstractButton>
 #include <QComboBox>
 #include <QDateTime>
@@ -213,18 +214,18 @@ AiView::AiView(AppController* ctrl, UiHost* host, QWidget* parent)
     tv->setSpacing(3);
     auto* trow = new QHBoxLayout();
     trow->setSpacing(8);
-    hero_title_ = label(QStringLiteral("AI 服务按需连接"), 15, 600, "#16233A", hero);
-    hero_chip_ = chip(QStringLiteral("空闲 · 未连接"), "gray", hero);
+    hero_title_ = label(QCoreApplication::translate("calldesk", "AI 服务按需连接"), 15, 600, "#16233A", hero);
+    hero_chip_ = chip(QCoreApplication::translate("calldesk", "空闲 · 未连接"), "gray", hero);
     trow->addWidget(hero_title_);
     trow->addWidget(hero_chip_);
     trow->addStretch(1);
     tv->addLayout(trow);
-    hero_sub_ = label(QStringLiteral("收到来电并应答时才建立 WebSocket，挂断或转接后自动断开"), 11, 400,
+    hero_sub_ = label(QCoreApplication::translate("calldesk", "收到来电并应答时才建立 WebSocket，挂断或转接后自动断开"), 11, 400,
                       "#6B5CAD", hero);
     hero_sub_->setWordWrap(true);
     tv->addWidget(hero_sub_);
     top->addLayout(tv, 1);
-    btn_test_ = btn(QStringLiteral("测试连接"), "ghost", hero);
+    btn_test_ = btn(QCoreApplication::translate("calldesk", "测试连接"), "ghost", hero);
     btn_test_->setFixedHeight(32);
     btn_test_->setFocusPolicy(Qt::NoFocus);
     top->addWidget(btn_test_, 0, Qt::AlignTop);
@@ -234,14 +235,14 @@ AiView::AiView(AppController* ctrl, UiHost* host, QWidget* parent)
     auto* kp = new QHBoxLayout(kpi_wrap);
     kp->setContentsMargins(0, 13, 0, 0);
     kp->setSpacing(8);
-    kp->addWidget(kpi_box(QStringLiteral("当前 WebSocket 连接"), kpi_conn_, kpi_wrap), 1);
-    kp->addWidget(kpi_box(QStringLiteral("当前并发会话"), kpi_sess_, kpi_wrap), 1);
-    kp->addWidget(kpi_box(QStringLiteral("最近往返延迟"), kpi_lat_, kpi_wrap), 1);
+    kp->addWidget(kpi_box(QCoreApplication::translate("calldesk", "当前 WebSocket 连接"), kpi_conn_, kpi_wrap), 1);
+    kp->addWidget(kpi_box(QCoreApplication::translate("calldesk", "当前并发会话"), kpi_sess_, kpi_wrap), 1);
+    kp->addWidget(kpi_box(QCoreApplication::translate("calldesk", "最近往返延迟"), kpi_lat_, kpi_wrap), 1);
     hv->addWidget(kpi_wrap);
     hv->addSpacing(10);
 
     kv_endpoint_ = nullptr;
-    hv->addWidget(kv_row(QStringLiteral("接口地址"), kv_endpoint_, hero));
+    hv->addWidget(kv_row(QCoreApplication::translate("calldesk", "接口地址"), kv_endpoint_, hero));
     {
         QFont mono(QStringLiteral("Menlo"));
         mono.setStyleHint(QFont::Monospace);
@@ -251,10 +252,10 @@ AiView::AiView(AppController* ctrl, UiHost* host, QWidget* parent)
         kv_endpoint_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     }
     hv->addWidget(kv_row(QStringLiteral("Agent"), kv_agent_, hero));
-    hv->addWidget(kv_row(QStringLiteral("鉴权方式"), kv_auth_, hero));
-    hv->addWidget(kv_row(QStringLiteral("连接生命周期"), kv_lifecycle_, hero));
-    hv->addWidget(kv_row(QStringLiteral("断线重连"), kv_reconnect_, hero));
-    hv->addWidget(kv_row(QStringLiteral("音频格式"), kv_audio_, hero));
+    hv->addWidget(kv_row(QCoreApplication::translate("calldesk", "鉴权方式"), kv_auth_, hero));
+    hv->addWidget(kv_row(QCoreApplication::translate("calldesk", "连接生命周期"), kv_lifecycle_, hero));
+    hv->addWidget(kv_row(QCoreApplication::translate("calldesk", "断线重连"), kv_reconnect_, hero));
+    hv->addWidget(kv_row(QCoreApplication::translate("calldesk", "音频格式"), kv_audio_, hero));
     left_col->addWidget(hero);
 
     // ================= 左列：连接生命周期 =================
@@ -265,33 +266,33 @@ AiView::AiView(AppController* ctrl, UiHost* host, QWidget* parent)
         v->setSpacing(10);
         auto* h = new QHBoxLayout();
         h->setSpacing(8);
-        h->addWidget(label(QStringLiteral("连接生命周期"), 13, 600, "#16233A", c));
+        h->addWidget(label(QCoreApplication::translate("calldesk", "连接生命周期"), 13, 600, "#16233A", c));
         h->addStretch(1);
-        h->addWidget(chip(QStringLiteral("按需建立 · 用完即断"), "purple", c));
+        h->addWidget(chip(QCoreApplication::translate("calldesk", "按需建立 · 用完即断"), "purple", c));
         v->addLayout(h);
         auto* g = new QGridLayout();
         g->setHorizontalSpacing(8);
         g->setVerticalSpacing(8);
-        g->addWidget(life_box(QStringLiteral("1"), QStringLiteral("呼入应答"),
-                              QStringLiteral("收到 INVITE 并应答后，按需建立 WebSocket 并完成鉴权握手。"),
+        g->addWidget(life_box(QStringLiteral("1"), QCoreApplication::translate("calldesk", "呼入应答"),
+                              QCoreApplication::translate("calldesk", "收到 INVITE 并应答后，按需建立 WebSocket 并完成鉴权握手。"),
                               false, c),
                      0, 0);
-        g->addWidget(life_box(QStringLiteral("2"), QStringLiteral("通话中保持"),
-                              QStringLiteral("仅当前通话保持 1 条连接，双向传输 PCM16 音频与转写、打断等会话事件。"),
+        g->addWidget(life_box(QStringLiteral("2"), QCoreApplication::translate("calldesk", "通话中保持"),
+                              QCoreApplication::translate("calldesk", "仅当前通话保持 1 条连接，双向传输 PCM16 音频与转写、打断等会话事件。"),
                               false, c),
                      0, 1);
-        g->addWidget(life_box(QStringLiteral("3"), QStringLiteral("挂断 / 转接"),
-                              QStringLiteral("通话挂断或转接移出本机后，立即结束会话并主动关闭 WebSocket 连接。"),
+        g->addWidget(life_box(QStringLiteral("3"), QCoreApplication::translate("calldesk", "挂断 / 转接"),
+                              QCoreApplication::translate("calldesk", "通话挂断或转接移出本机后，立即结束会话并主动关闭 WebSocket 连接。"),
                               true, c),
                      1, 0);
-        g->addWidget(life_box(QStringLiteral("4"), QStringLiteral("空闲不保持"),
-                              QStringLiteral("空闲时不建立也不保留任何 AI 连接，不占用并发配额与带宽，等待下次呼叫触发。"),
+        g->addWidget(life_box(QStringLiteral("4"), QCoreApplication::translate("calldesk", "空闲不保持"),
+                              QCoreApplication::translate("calldesk", "空闲时不建立也不保留任何 AI 连接，不占用并发配额与带宽，等待下次呼叫触发。"),
                               false, c),
                      1, 1);
         g->setColumnStretch(0, 1);
         g->setColumnStretch(1, 1);
         v->addLayout(g);
-        auto* hint = label(QStringLiteral("人工外呼默认不建立 AI 连接；通话中点击「AI 接管」时再按需建立。"), 11, 400,
+        auto* hint = label(QCoreApplication::translate("calldesk", "人工外呼默认不建立 AI 连接；通话中点击「AI 接管」时再按需建立。"), 11, 400,
                            "#8B99AD", c);
         hint->setWordWrap(true);
         v->addWidget(hint);
@@ -305,9 +306,9 @@ AiView::AiView(AppController* ctrl, UiHost* host, QWidget* parent)
         v->setContentsMargins(18, 16, 18, 16);
         v->setSpacing(4);
         auto* h = new QHBoxLayout();
-        h->addWidget(label(QStringLiteral("自动策略"), 13, 600, "#16233A", c));
+        h->addWidget(label(QCoreApplication::translate("calldesk", "自动策略"), 13, 600, "#16233A", c));
         h->addStretch(1);
-        h->addWidget(label(QStringLiteral("实时生效"), 11, 400, "#8B99AD", c));
+        h->addWidget(label(QCoreApplication::translate("calldesk", "实时生效"), 11, 400, "#8B99AD", c));
         v->addLayout(h);
 
         sw_auto_answer_ = new Switch(c);
@@ -316,14 +317,14 @@ AiView::AiView(AppController* ctrl, UiHost* host, QWidget* parent)
         sw_timeout_ = new Switch(c);
         sw_pause_hold_ = new Switch(c);
         sw_prompt_ = new Switch(c);
-        v->addWidget(switch_row(QStringLiteral("AI 自动接听来电"),
-                                QStringLiteral("呼入接通后由 AI 接管，坐席无需手动应答"), sw_auto_answer_, c));
-        v->addWidget(switch_row(QStringLiteral("允许人工随时接管"),
-                                QStringLiteral("通话中坐席点击「转人工接管」即可即时切换"), sw_allow_takeover_, c));
-        v->addWidget(switch_row(QStringLiteral("AI 超时无响应时转人工"),
-                                QStringLiteral("等待 AI 回复超过 6 秒，按下方转人工目标自动转接"), sw_timeout_, c));
-        v->addWidget(switch_row(QStringLiteral("保持通话时暂停 AI 播报"),
-                                QStringLiteral("客户处于等待音乐时，不发送 AI 音频"), sw_pause_hold_, c));
+        v->addWidget(switch_row(QCoreApplication::translate("calldesk", "AI 自动接听来电"),
+                                QCoreApplication::translate("calldesk", "呼入接通后由 AI 接管，坐席无需手动应答"), sw_auto_answer_, c));
+        v->addWidget(switch_row(QCoreApplication::translate("calldesk", "允许人工随时接管"),
+                                QCoreApplication::translate("calldesk", "通话中坐席点击「转人工接管」即可即时切换"), sw_allow_takeover_, c));
+        v->addWidget(switch_row(QCoreApplication::translate("calldesk", "AI 超时无响应时转人工"),
+                                QCoreApplication::translate("calldesk", "等待 AI 回复超过 6 秒，按下方转人工目标自动转接"), sw_timeout_, c));
+        v->addWidget(switch_row(QCoreApplication::translate("calldesk", "保持通话时暂停 AI 播报"),
+                                QCoreApplication::translate("calldesk", "客户处于等待音乐时，不发送 AI 音频"), sw_pause_hold_, c));
 
         // 转人工目标
         auto* hb = new QFrame(c);
@@ -334,9 +335,9 @@ AiView::AiView(AppController* ctrl, UiHost* host, QWidget* parent)
         hbv->setSpacing(10);
         auto* hh = new QHBoxLayout();
         hh->setSpacing(6);
-        hh->addWidget(label(QStringLiteral("转人工目标"), 12, 600, "#3B4C66", hb));
+        hh->addWidget(label(QCoreApplication::translate("calldesk", "转人工目标"), 12, 600, "#3B4C66", hb));
         hh->addStretch(1);
-        hh->addWidget(chip(QStringLiteral("AI 需要时自动转接"), "purple", hb));
+        hh->addWidget(chip(QCoreApplication::translate("calldesk", "AI 需要时自动转接"), "purple", hb));
         hbv->addLayout(hh);
 
         auto* hg = new QGridLayout();
@@ -344,21 +345,21 @@ AiView::AiView(AppController* ctrl, UiHost* host, QWidget* parent)
         hg->setVerticalSpacing(10);
         handover_target_ = new QComboBox(hb);
         hg->addWidget(
-            form_field(QStringLiteral("默认转人工目标"), handover_target_,
-                       QStringLiteral("AI 无法处理、客户要求转人工或超时时转接到该分机 / 队列；候选人为「联系人 → 同事」中开启「可接 AI 转人工」的联系人。AI 也可在对话中通过 Client Tool transfer_to_contact 转给联系人"),
+            form_field(QCoreApplication::translate("calldesk", "默认转人工目标"), handover_target_,
+                       QCoreApplication::translate("calldesk", "AI 无法处理、客户要求转人工或超时时转接到该分机 / 队列；候选人为「联系人 → 同事」中开启「可接 AI 转人工」的联系人。AI 也可在对话中通过 Client Tool transfer_to_contact 转给联系人"),
                        hb),
             0, 0, 1, 2);
         fallback_ = new QLineEdit(hb);
         fallback_->setPlaceholderText(QStringLiteral("138 0017 6600"));
-        hg->addWidget(form_field(QStringLiteral("兜底号码"), fallback_,
-                                 QStringLiteral("目标分机全忙或 20 秒无人接听时转接此号码（可填手机号 / 值班手机）"), hb),
+        hg->addWidget(form_field(QCoreApplication::translate("calldesk", "兜底号码"), fallback_,
+                                 QCoreApplication::translate("calldesk", "目标分机全忙或 20 秒无人接听时转接此号码（可填手机号 / 值班手机）"), hb),
                       1, 0, 1, 2);
 
         auto* tgers_wrap = new QWidget(hb);
         auto* tgv = new QVBoxLayout(tgers_wrap);
         tgv->setContentsMargins(0, 0, 0, 0);
         tgv->setSpacing(5);
-        tgv->addWidget(label(QStringLiteral("触发转人工的条件"), 11, 500, "#5C6D85", tgers_wrap));
+        tgv->addWidget(label(QCoreApplication::translate("calldesk", "触发转人工的条件"), 11, 500, "#5C6D85", tgers_wrap));
         auto* tgg = new QGridLayout();
         tgg->setHorizontalSpacing(8);
         tgg->setVerticalSpacing(8);
@@ -366,12 +367,12 @@ AiView::AiView(AppController* ctrl, UiHost* host, QWidget* parent)
             const char* key;
             const char* label;
         };
-        static const Td tds[4] = {{"ask", "客户主动要求转人工"},
-                                  {"low", "AI 无法处理"},
-                                  {"timeout", "AI 超时 6 秒无响应"},
-                                  {"barge", "连续 2 次被打断"}};
+        static const Td tds[4] = {{"ask", QT_TRANSLATE_NOOP("calldesk", "客户主动要求转人工")},
+                                  {"low", QT_TRANSLATE_NOOP("calldesk", "AI 无法处理")},
+                                  {"timeout", QT_TRANSLATE_NOOP("calldesk", "AI 超时 6 秒无响应")},
+                                  {"barge", QT_TRANSLATE_NOOP("calldesk", "连续 2 次被打断")}};
         for (int i = 0; i < 4; ++i) {
-            auto* b = new QPushButton(QString::fromUtf8(tds[i].label), tgers_wrap);
+            auto* b = new QPushButton(QCoreApplication::translate("calldesk", tds[i].label), tgers_wrap);
             b->setProperty("kind", "chip");
             b->setProperty("tgKey", QString::fromUtf8(tds[i].key));
             b->setCheckable(true);
@@ -386,7 +387,7 @@ AiView::AiView(AppController* ctrl, UiHost* host, QWidget* parent)
                 }
                 if (!any) {
                     b->setChecked(true);
-                    host_->toast(QStringLiteral("至少保留一个触发转人工的条件"), true);
+                    host_->toast(QCoreApplication::translate("calldesk", "至少保留一个触发转人工的条件"), true);
                     return;
                 }
                 Json arr = Json::array();
@@ -395,7 +396,7 @@ AiView::AiView(AppController* ctrl, UiHost* host, QWidget* parent)
                 }
                 std::string err;
                 if (!ctrl_->settings().set("ai.handover_triggers", arr, &err)) {
-                    host_->toast(QStringLiteral("保存设置失败：%1").arg(qs(err)), true);
+                    host_->toast(QCoreApplication::translate("calldesk", "保存设置失败：%1").arg(qs(err)), true);
                     return;
                 }
                 ctrl_->on_settings_changed("ai");
@@ -407,8 +408,8 @@ AiView::AiView(AppController* ctrl, UiHost* host, QWidget* parent)
         tgg->setColumnStretch(1, 1);
         tgv->addLayout(tgg);
         hg->addWidget(tgers_wrap, 2, 0, 1, 2);
-        hg->addWidget(soft_switch_box(QStringLiteral("转接前播报提示"),
-                                      QStringLiteral("转接前向客户播报「正在为您转接人工坐席，请稍候」"),
+        hg->addWidget(soft_switch_box(QCoreApplication::translate("calldesk", "转接前播报提示"),
+                                      QCoreApplication::translate("calldesk", "转接前向客户播报「正在为您转接人工坐席，请稍候」"),
                                       sw_prompt_, hb),
                       3, 0, 1, 2);
         hg->setColumnStretch(0, 1);
@@ -426,31 +427,31 @@ AiView::AiView(AppController* ctrl, UiHost* host, QWidget* parent)
         v->setContentsMargins(18, 16, 18, 16);
         v->setSpacing(4);
         auto* h = new QHBoxLayout();
-        h->addWidget(label(QStringLiteral("RTVI 事件与 Client Tools"), 13, 600, "#16233A", c));
+        h->addWidget(label(QCoreApplication::translate("calldesk", "RTVI 事件与 Client Tools"), 13, 600, "#16233A", c));
         h->addStretch(1);
-        h->addWidget(chip(QStringLiteral("客户端 ↔ AI 适配器"), "outline", c));
+        h->addWidget(chip(QCoreApplication::translate("calldesk", "客户端 ↔ AI 适配器"), "outline", c));
         v->addLayout(h);
         v->addSpacing(4);
-        v->addWidget(kv_static(QStringLiteral("握手"), QStringLiteral("ws.open → client-ready → bot-ready"), c));
-        v->addWidget(kv_static(QStringLiteral("注册工具"), QStringLiteral("client-tools.replace"), c));
-        v->addWidget(kv_static(QStringLiteral("首句触发"), QStringLiteral("send-text \"Hello!\" → 下行音频"), c));
-        v->addWidget(kv_static(QStringLiteral("实时转写"), QStringLiteral("user-transcription · bot-transcription"), c));
-        v->addWidget(kv_static(QStringLiteral("打断（Barge-in）"), QStringLiteral("user-started-speaking → 停播并清队列"), c));
-        v->addWidget(kv_static(QStringLiteral("工具调用"), QStringLiteral("llm-function-call → llm-function-call-result"), c));
-        v->addWidget(kv_static(QStringLiteral("挂断 / 转接关闭"), QStringLiteral("call.ended | call.transferred → ws.close"), c));
+        v->addWidget(kv_static(QCoreApplication::translate("calldesk", "握手"), QStringLiteral("ws.open → client-ready → bot-ready"), c));
+        v->addWidget(kv_static(QCoreApplication::translate("calldesk", "注册工具"), QStringLiteral("client-tools.replace"), c));
+        v->addWidget(kv_static(QCoreApplication::translate("calldesk", "首句触发"), QCoreApplication::translate("calldesk", "send-text \"Hello!\" → 下行音频"), c));
+        v->addWidget(kv_static(QCoreApplication::translate("calldesk", "实时转写"), QStringLiteral("user-transcription · bot-transcription"), c));
+        v->addWidget(kv_static(QCoreApplication::translate("calldesk", "打断（Barge-in）"), QCoreApplication::translate("calldesk", "user-started-speaking → 停播并清队列"), c));
+        v->addWidget(kv_static(QCoreApplication::translate("calldesk", "工具调用"), QStringLiteral("llm-function-call → llm-function-call-result"), c));
+        v->addWidget(kv_static(QCoreApplication::translate("calldesk", "挂断 / 转接关闭"), QStringLiteral("call.ended | call.transferred → ws.close"), c));
 
-        auto* sec = label(QStringLiteral("Client Tools（AI 可调用）"), 11, 600, "#7C8CA2", c);
+        auto* sec = label(QCoreApplication::translate("calldesk", "Client Tools（AI 可调用）"), 11, 600, "#7C8CA2", c);
         v->addSpacing(8);
         v->addWidget(sec);
         auto* chips = new QHBoxLayout();
         chips->setSpacing(6);
-        chips->addWidget(chip(QStringLiteral("transfer_to_human · 转默认目标"), "purple", c));
-        chips->addWidget(chip(QStringLiteral("transfer_to_contact · 转联系人"), "purple", c));
-        chips->addWidget(chip(QStringLiteral("transfer_to_extension · 指定分机"), "outline", c));
-        chips->addWidget(chip(QStringLiteral("hang_up_call · 挂断"), "outline", c));
+        chips->addWidget(chip(QCoreApplication::translate("calldesk", "transfer_to_human · 转默认目标"), "purple", c));
+        chips->addWidget(chip(QCoreApplication::translate("calldesk", "transfer_to_contact · 转联系人"), "purple", c));
+        chips->addWidget(chip(QCoreApplication::translate("calldesk", "transfer_to_extension · 指定分机"), "outline", c));
+        chips->addWidget(chip(QCoreApplication::translate("calldesk", "hang_up_call · 挂断"), "outline", c));
         chips->addStretch(1);
         v->addLayout(chips);
-        auto* hint = label(QStringLiteral("transfer_to_contact 仅可转给「联系人 → 同事」中开启「可接 AI 转人工」的联系人（分机 / 队列 / 手机号）；AI 按姓名或分机号发起，客户端校验后执行转接，未命中则回 rejected 并由 AI 继续接待。"),
+        auto* hint = label(QCoreApplication::translate("calldesk", "transfer_to_contact 仅可转给「联系人 → 同事」中开启「可接 AI 转人工」的联系人（分机 / 队列 / 手机号）；AI 按姓名或分机号发起，客户端校验后执行转接，未命中则回 rejected 并由 AI 继续接待。"),
                            11, 400, "#8B99AD", c);
         hint->setWordWrap(true);
         v->addSpacing(6);
@@ -466,7 +467,7 @@ AiView::AiView(AppController* ctrl, UiHost* host, QWidget* parent)
         v->setContentsMargins(18, 16, 18, 16);
         v->setSpacing(10);
         auto* h = new QHBoxLayout();
-        h->addWidget(label(QStringLiteral("适配器连接"), 13, 600, "#16233A", c));
+        h->addWidget(label(QCoreApplication::translate("calldesk", "适配器连接"), 13, 600, "#16233A", c));
         h->addStretch(1);
         h->addWidget(chip(QStringLiteral("Pipecat Realtime"), "purple", c));
         v->addLayout(h);
@@ -479,41 +480,41 @@ AiView::AiView(AppController* ctrl, UiHost* host, QWidget* parent)
         endpoint_->setPlaceholderText(QStringLiteral("wss://platform.example.com/api/v1/pipecat/realtime"));
         agent_ = new QLineEdit(c);
         agent_->setProperty("mono", "true");
-        agent_->setPlaceholderText(QStringLiteral("Agent UUID，如 4dd560c2-dacb-4f62-9009-545ea2e63984"));
+        agent_->setPlaceholderText(QCoreApplication::translate("calldesk", "Agent UUID，如 4dd560c2-dacb-4f62-9009-545ea2e63984"));
         key_ = new QLineEdit(c);
         key_->setEchoMode(QLineEdit::Password);
         key_->setMaxLength(256);
-        key_->setPlaceholderText(QStringLiteral("输入 API Key（sk-…）"));
+        key_->setPlaceholderText(QCoreApplication::translate("calldesk", "输入 API Key（sk-…）"));
         sample_up_ = new QComboBox(c);
-        sample_up_->addItem(QStringLiteral("16 kHz（默认）"), 16000);
+        sample_up_->addItem(QCoreApplication::translate("calldesk", "16 kHz（默认）"), 16000);
         sample_up_->addItem(QStringLiteral("8 kHz"), 8000);
         sample_down_ = new QComboBox(c);
-        sample_down_->addItem(QStringLiteral("8 kHz（默认）"), 8000);
+        sample_down_->addItem(QCoreApplication::translate("calldesk", "8 kHz（默认）"), 8000);
         sample_down_->addItem(QStringLiteral("16 kHz"), 16000);
         frame_ = new QComboBox(c);
         frame_->addItem(QStringLiteral("20 ms"), 20);
         frame_->addItem(QStringLiteral("40 ms"), 40);
 
-        g->addWidget(form_field(QStringLiteral("AI 接入地址"), endpoint_,
-                                QStringLiteral("填到 /api/v1/pipecat/realtime；客户端自动拼接 agent_id、enable_rtvi=true、上下行采样率与可选 room_number"),
+        g->addWidget(form_field(QCoreApplication::translate("calldesk", "AI 接入地址"), endpoint_,
+                                QCoreApplication::translate("calldesk", "填到 /api/v1/pipecat/realtime；客户端自动拼接 agent_id、enable_rtvi=true、上下行采样率与可选 room_number"),
                                 c),
                      0, 0, 1, 2);
         g->addWidget(form_field(QStringLiteral("Agent ID"), agent_,
-                                QStringLiteral("平台创建的 Agent UUID（必填），建立连接时作为 agent_id 传入"), c),
+                                QCoreApplication::translate("calldesk", "平台创建的 Agent UUID（必填），建立连接时作为 agent_id 传入"), c),
                      1, 0, 1, 2);
         g->addWidget(form_field(QStringLiteral("API Key"), key_,
-                                QStringLiteral("请求头 Authorization: Bearer <API Key>（sk- 开头按 API Key 处理）；修改后在下次通话建立连接时生效"),
+                                QCoreApplication::translate("calldesk", "请求头 Authorization: Bearer <API Key>（sk- 开头按 API Key 处理）；修改后在下次通话建立连接时生效"),
                                 c),
                      2, 0, 1, 2);
-        g->addWidget(form_field(QStringLiteral("上行采样率（客户 → AI）"), sample_up_, QString(), c), 3, 0);
-        g->addWidget(form_field(QStringLiteral("下行采样率（AI → 客户）"), sample_down_, QString(), c), 3, 1);
-        g->addWidget(form_field(QStringLiteral("帧长"), frame_, QString(), c), 4, 0);
+        g->addWidget(form_field(QCoreApplication::translate("calldesk", "上行采样率（客户 → AI）"), sample_up_, QString(), c), 3, 0);
+        g->addWidget(form_field(QCoreApplication::translate("calldesk", "下行采样率（AI → 客户）"), sample_down_, QString(), c), 3, 1);
+        g->addWidget(form_field(QCoreApplication::translate("calldesk", "帧长"), frame_, QString(), c), 4, 0);
         auto* save_wrap = new QWidget(c);
         auto* swl = new QVBoxLayout(save_wrap);
         swl->setContentsMargins(0, 0, 0, 0);
         swl->setSpacing(0);
         swl->addStretch(1);
-        auto* conn_btn = btn(QStringLiteral("保存连接配置"), "ai", save_wrap);
+        auto* conn_btn = btn(QCoreApplication::translate("calldesk", "保存连接配置"), "ai", save_wrap);
         conn_btn->setFocusPolicy(Qt::NoFocus);
         swl->addWidget(conn_btn);
         g->addWidget(save_wrap, 4, 1);
@@ -521,7 +522,7 @@ AiView::AiView(AppController* ctrl, UiHost* host, QWidget* parent)
         g->setColumnStretch(1, 1);
         v->addLayout(g);
 
-        auto* hint = label(QStringLiteral("API Key 以本机钥匙串 / DPAPI 加密存储，不上传云端；SIP 认证密码在「账号与线路」中配置，同样存入系统钥匙串。"),
+        auto* hint = label(QCoreApplication::translate("calldesk", "API Key 以本机钥匙串 / DPAPI 加密存储，不上传云端；SIP 认证密码在「账号与线路」中配置，同样存入系统钥匙串。"),
                            11, 400, "#8B99AD", c);
         hint->setWordWrap(true);
         v->addWidget(hint);
@@ -545,7 +546,7 @@ AiView::AiView(AppController* ctrl, UiHost* host, QWidget* parent)
             if (loading_) return;
             std::string err;
             if (!ctrl_->settings().set(key, Json(on), &err)) {
-                host_->toast(QStringLiteral("保存设置失败：%1").arg(qs(err)), true);
+                host_->toast(QCoreApplication::translate("calldesk", "保存设置失败：%1").arg(qs(err)), true);
                 return;
             }
             ctrl_->on_settings_changed("ai");
@@ -565,11 +566,11 @@ AiView::AiView(AppController* ctrl, UiHost* host, QWidget* parent)
         if (ctrl_->settings().get_string("ai.handover_target", "8005") == ss(ext)) return;
         std::string err;
         if (!ctrl_->settings().set("ai.handover_target", Json(ss(ext)), &err)) {
-            host_->toast(QStringLiteral("保存设置失败：%1").arg(qs(err)), true);
+            host_->toast(QCoreApplication::translate("calldesk", "保存设置失败：%1").arg(qs(err)), true);
             return;
         }
         ctrl_->on_settings_changed("ai");
-        host_->toast(QStringLiteral("默认转人工目标已更新为 %1").arg(handover_target_->currentText()));
+        host_->toast(QCoreApplication::translate("calldesk", "默认转人工目标已更新为 %1").arg(handover_target_->currentText()));
         host_->refresh_all();
     });
 
@@ -589,41 +590,41 @@ void AiView::refresh() {
 void AiView::refresh_hero() {
     const CallSnapshot snap = ctrl_->calls().snapshot();
     bool idle = true;
-    QString title = QStringLiteral("AI 服务按需连接");
-    QString sub = QStringLiteral("收到来电并应答时才建立 WebSocket，挂断或转接后自动断开");
-    QString chip_text = QStringLiteral("空闲 · 未连接");
+    QString title = QCoreApplication::translate("calldesk", "AI 服务按需连接");
+    QString sub = QCoreApplication::translate("calldesk", "收到来电并应答时才建立 WebSocket，挂断或转接后自动断开");
+    QString chip_text = QCoreApplication::translate("calldesk", "空闲 · 未连接");
     const char* chip_kind = "gray";
 
     if (ctrl_->ai_test_running()) {
         idle = false;
-        title = QStringLiteral("正在测试 AI 服务连接…");
-        sub = QStringLiteral("正在建立 WebSocket 并等待 bot-ready 握手…");
-        chip_text = QStringLiteral("测试中…");
+        title = QCoreApplication::translate("calldesk", "正在测试 AI 服务连接…");
+        sub = QCoreApplication::translate("calldesk", "正在建立 WebSocket 并等待 bot-ready 握手…");
+        chip_text = QCoreApplication::translate("calldesk", "测试中…");
         chip_kind = "amber";
     } else if (snap.active && snap.ws_connected) {
         idle = false;
         if (snap.ai_active) {
-            title = QStringLiteral("AI 服务已连接");
-            sub = QStringLiteral("WebSocket 已连接 · AI 正在接管当前通话并实时转写应答");
-            chip_text = QStringLiteral("通话中 · AI 接管中");
+            title = QCoreApplication::translate("calldesk", "AI 服务已连接");
+            sub = QCoreApplication::translate("calldesk", "WebSocket 已连接 · AI 正在接管当前通话并实时转写应答");
+            chip_text = QCoreApplication::translate("calldesk", "通话中 · AI 接管中");
             chip_kind = "green";
         } else {
-            title = QStringLiteral("AI 服务已连接");
-            sub = QStringLiteral("人工接管中 · WebSocket 保持连接用于实时转写");
-            chip_text = QStringLiteral("通话中 · 实时转写中");
+            title = QCoreApplication::translate("calldesk", "AI 服务已连接");
+            sub = QCoreApplication::translate("calldesk", "人工接管中 · WebSocket 保持连接用于实时转写");
+            chip_text = QCoreApplication::translate("calldesk", "通话中 · 实时转写中");
             chip_kind = "blue";
         }
     } else if (snap.active && snap.ws_requested) {
         idle = false;
-        title = QStringLiteral("正在建立 AI 连接…");
-        sub = QStringLiteral("已为当前通话按需建立 WebSocket 连接并等待握手…");
-        chip_text = QStringLiteral("通话中 · 建连中");
+        title = QCoreApplication::translate("calldesk", "正在建立 AI 连接…");
+        sub = QCoreApplication::translate("calldesk", "已为当前通话按需建立 WebSocket 连接并等待握手…");
+        chip_text = QCoreApplication::translate("calldesk", "通话中 · 建连中");
         chip_kind = "amber";
     } else if (!ctrl_->ai().config_valid()) {
         idle = true;
-        title = QStringLiteral("AI 服务未配置");
-        sub = QStringLiteral("请先在「适配器连接」填写接入地址、Agent ID 与 API Key，保存后测试连接");
-        chip_text = QStringLiteral("待配置");
+        title = QCoreApplication::translate("calldesk", "AI 服务未配置");
+        sub = QCoreApplication::translate("calldesk", "请先在「适配器连接」填写接入地址、Agent ID 与 API Key，保存后测试连接");
+        chip_text = QCoreApplication::translate("calldesk", "待配置");
         chip_kind = "amber";
     }
 
@@ -645,37 +646,37 @@ void AiView::refresh_hero() {
 
     // KV
     const std::string endpoint = ctrl_->settings().get_string("ai.endpoint", "");
-    kv_endpoint_->setText(endpoint.empty() ? QStringLiteral("未配置") : qs(endpoint));
+    kv_endpoint_->setText(endpoint.empty() ? QCoreApplication::translate("calldesk", "未配置") : qs(endpoint));
     kv_endpoint_->setToolTip(qs(endpoint));
 
     const std::string agent = ctrl_->settings().get_string("ai.agent_id", "");
     if (agent.empty()) {
-        kv_agent_->setText(QStringLiteral("未配置"));
+        kv_agent_->setText(QCoreApplication::translate("calldesk", "未配置"));
     } else {
         const QString short_id = agent.size() > 8 ? qs(agent.substr(0, 8)) + QStringLiteral("…") : qs(agent);
-        kv_agent_->setText(short_id + (rules::is_uuid(agent) ? QStringLiteral("（已配置）")
-                                                             : QStringLiteral("（格式待校验）")));
+        kv_agent_->setText(short_id + (rules::is_uuid(agent) ? QCoreApplication::translate("calldesk", "（已配置）")
+                                                             : QCoreApplication::translate("calldesk", "（格式待校验）")));
     }
     kv_agent_->setToolTip(qs(agent));
-    kv_auth_->setText(ctrl_->ai().has_api_key() ? QStringLiteral("API Key（Bearer）· 已配置")
-                                                : QStringLiteral("未配置"));
-    kv_lifecycle_->setText(QStringLiteral("来电应答时建立 · 挂断 / 转接后断开"));
-    kv_lifecycle_->setToolTip(QStringLiteral("人工外呼默认不建立 AI 连接；通话中点击「AI 接管」时再按需建立"));
+    kv_auth_->setText(ctrl_->ai().has_api_key() ? QCoreApplication::translate("calldesk", "API Key（Bearer）· 已配置")
+                                                : QCoreApplication::translate("calldesk", "未配置"));
+    kv_lifecycle_->setText(QCoreApplication::translate("calldesk", "来电应答时建立 · 挂断 / 转接后断开"));
+    kv_lifecycle_->setToolTip(QCoreApplication::translate("calldesk", "人工外呼默认不建立 AI 连接；通话中点击「AI 接管」时再按需建立"));
     const int reconn = ctrl_->settings().get_int("ai.ws_reconnect_max", 3);
-    kv_reconnect_->setText(QStringLiteral("仅通话中自动重连 · 指数退避（最多 %1 次）").arg(reconn));
+    kv_reconnect_->setText(QCoreApplication::translate("calldesk", "仅通话中自动重连 · 指数退避（最多 %1 次）").arg(reconn));
     const int up = ctrl_->settings().get_int("ai.sample_rate_up", 16000);
     const int down = ctrl_->settings().get_int("ai.sample_rate_down", 8000);
     const int frame = ctrl_->settings().get_int("ai.frame_ms", 20);
-    kv_audio_->setText(QStringLiteral("WebSocket · 上行 PCM16 %1kHz / 下行 PCM16 %2kHz · %3ms / 帧")
+    kv_audio_->setText(QCoreApplication::translate("calldesk", "WebSocket · 上行 PCM16 %1kHz / 下行 PCM16 %2kHz · %3ms / 帧")
                            .arg(rate_text(up), rate_text(down))
                            .arg(frame));
 
     if (btn_test_) {
         if (ctrl_->ai_test_running()) {
-            btn_test_->setText(QStringLiteral("测试中…"));
+            btn_test_->setText(QCoreApplication::translate("calldesk", "测试中…"));
             btn_test_->setEnabled(false);
         } else {
-            btn_test_->setText(QStringLiteral("测试连接"));
+            btn_test_->setText(QCoreApplication::translate("calldesk", "测试连接"));
             btn_test_->setEnabled(true);
         }
     }
@@ -690,7 +691,7 @@ void AiView::rebuild_handover_targets() {
     const auto targets = ctrl_->contacts().handover_targets();
     for (const auto& t : targets) {
         QString text = qs(t.ext) + QStringLiteral(" · ") + qs(t.name);
-        if (t.builtin_queue) text += QStringLiteral("（技能组队列）");
+        if (t.builtin_queue) text += QCoreApplication::translate("calldesk", "（技能组队列）");
         handover_target_->addItem(text, qs(t.ext));
         if (t.ext == saved) {
             handover_target_->setCurrentIndex(handover_target_->count() - 1);
@@ -698,7 +699,7 @@ void AiView::rebuild_handover_targets() {
         }
     }
     if (!found) {
-        handover_target_->addItem(qs(saved) + QStringLiteral("（当前配置）"), qs(saved));
+        handover_target_->addItem(qs(saved) + QCoreApplication::translate("calldesk", "（当前配置）"), qs(saved));
         handover_target_->setCurrentIndex(handover_target_->count() - 1);
     }
 }
@@ -713,9 +714,9 @@ void AiView::refresh_policy() {
     sw_prompt_->set_checked_silent(s.get_bool("ai.handover_prompt", true));
 
     std::vector<std::string> keys;
-    const Json tr = s.get("ai.handover_triggers");
-    if (tr.is_array()) {
-        for (const auto& it : tr.items()) keys.push_back(it.str());
+    const Json triggers_json = s.get("ai.handover_triggers");
+    if (triggers_json.is_array()) {
+        for (const auto& it : triggers_json.items()) keys.push_back(it.str());
     }
     for (QPushButton* b : triggers_) {
         const std::string k = ss(b->property("tgKey").toString());
@@ -730,8 +731,8 @@ void AiView::refresh_policy() {
     endpoint_->setCursorPosition(0);
     agent_->setText(qs(s.get_string("ai.agent_id", "")));
     key_->clear();
-    key_->setPlaceholderText(ctrl_->ai().has_api_key() ? QStringLiteral("已保存，输入以修改")
-                                                       : QStringLiteral("输入 API Key（sk-…）"));
+    key_->setPlaceholderText(ctrl_->ai().has_api_key() ? QCoreApplication::translate("calldesk", "已保存，输入以修改")
+                                                       : QCoreApplication::translate("calldesk", "输入 API Key（sk-…）"));
     select_data(sample_up_, s.get_int("ai.sample_rate_up", 16000));
     select_data(sample_down_, s.get_int("ai.sample_rate_down", 8000));
     select_data(frame_, s.get_int("ai.frame_ms", 20));
@@ -761,7 +762,7 @@ bool AiView::save_connection(bool announce) {
         }
     } else if (!ctrl_->ai().has_api_key()) {
         v = rules::validate_api_key(std::string());
-        host_->toast(v.message.empty() ? QStringLiteral("请填写 API Key") : qs(v.message), true);
+        host_->toast(v.message.empty() ? QCoreApplication::translate("calldesk", "请填写 API Key") : qs(v.message), true);
         return false;
     }
 
@@ -773,22 +774,22 @@ bool AiView::save_connection(bool announce) {
                     s.set("ai.sample_rate_down", Json(sample_down_->currentData().toInt()), &err) &&
                     s.set("ai.frame_ms", Json(frame_->currentData().toInt()), &err);
     if (!ok) {
-        host_->toast(QStringLiteral("保存连接配置失败：%1").arg(qs(err)), true);
+        host_->toast(QCoreApplication::translate("calldesk", "保存连接配置失败：%1").arg(qs(err)), true);
         return false;
     }
     if (!key.empty()) {
         if (!ctrl_->ai().set_api_key(key)) {
-            host_->toast(QStringLiteral("API Key 保存失败：系统钥匙串不可用"), true);
+            host_->toast(QCoreApplication::translate("calldesk", "API Key 保存失败：系统钥匙串不可用"), true);
             return false;
         }
         key_->clear();
     }
-    key_->setPlaceholderText(ctrl_->ai().has_api_key() ? QStringLiteral("已保存，输入以修改")
-                                                       : QStringLiteral("输入 API Key（sk-…）"));
+    key_->setPlaceholderText(ctrl_->ai().has_api_key() ? QCoreApplication::translate("calldesk", "已保存，输入以修改")
+                                                       : QCoreApplication::translate("calldesk", "输入 API Key（sk-…）"));
     agent_->setText(qs(s.get_string("ai.agent_id", agent_raw)));
     ctrl_->on_settings_changed("ai");
     refresh_hero();
-    if (announce) host_->toast(QStringLiteral("AI 连接配置已保存，下次通话建连时生效"));
+    if (announce) host_->toast(QCoreApplication::translate("calldesk", "AI 连接配置已保存，下次通话建连时生效"));
     return true;
 }
 
@@ -799,7 +800,7 @@ void AiView::on_fallback_edited() {
     const std::string stored = ctrl_->settings().get_string("ai.handover_fallback", "13800176600");
     const rules::Validation v = rules::validate_fallback_phone(ss(raw));
     if (!v.ok) {
-        host_->toast(QStringLiteral("兜底号码格式不正确，请填写手机号或值班手机"), true);
+        host_->toast(QCoreApplication::translate("calldesk", "兜底号码格式不正确，请填写手机号或值班手机"), true);
         loading_ = true;
         fallback_->setText(qs(format_dial_display(stored)));
         loading_ = false;
@@ -808,7 +809,7 @@ void AiView::on_fallback_edited() {
     if (ss(raw) != stored) {
         std::string err;
         if (!ctrl_->settings().set("ai.handover_fallback", Json(ss(raw)), &err)) {
-            host_->toast(QStringLiteral("保存设置失败：%1").arg(qs(err)), true);
+            host_->toast(QCoreApplication::translate("calldesk", "保存设置失败：%1").arg(qs(err)), true);
             return;
         }
         ctrl_->on_settings_changed("ai");
@@ -820,11 +821,11 @@ void AiView::on_fallback_edited() {
 
 void AiView::poll_test() {
     if (ctrl_->ai_test_running()) {
-        btn_test_->setText(QStringLiteral("测试中…"));
+        btn_test_->setText(QCoreApplication::translate("calldesk", "测试中…"));
         btn_test_->setEnabled(false);
         return;
     }
-    btn_test_->setText(QStringLiteral("测试连接"));
+    btn_test_->setText(QCoreApplication::translate("calldesk", "测试连接"));
     btn_test_->setEnabled(true);
     if (!test_toast_pending_) return;
     if (!ctrl_->ai_test_done()) return;
@@ -832,7 +833,7 @@ void AiView::poll_test() {
     const bool ok = ctrl_->ai_test_ok();
     QString text = msg;
     if (text.isEmpty()) {
-        text = ok ? QStringLiteral("连接测试通过") : QStringLiteral("连接测试失败");
+        text = ok ? QCoreApplication::translate("calldesk", "连接测试通过") : QCoreApplication::translate("calldesk", "连接测试失败");
     }
     host_->toast(text, !ok);
     test_toast_pending_ = false;

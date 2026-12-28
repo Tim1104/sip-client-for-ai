@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 来电弹屏：置顶显示来电号码/联系人/历史，提供拒接、AI 接听、人工接听
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -30,8 +31,8 @@ IncomingPopup::IncomingPopup(AppController* ctrl, UiHost* host, QWidget* parent)
     auto* th = new QHBoxLayout(top);
     th->setContentsMargins(16, 10, 16, 10);
     th->setSpacing(6);
-    title_ = label(QStringLiteral("来电"), 12, 600, "#B42318", top);
-    ring_ = label(QStringLiteral("振铃中…"), 12, 500, "#B42318", top);
+    title_ = label(QCoreApplication::translate("calldesk", "来电"), 12, 600, "#B42318", top);
+    ring_ = label(QCoreApplication::translate("calldesk", "振铃中…"), 12, 500, "#B42318", top);
     th->addWidget(title_);
     th->addStretch(1);
     th->addWidget(ring_);
@@ -44,7 +45,7 @@ IncomingPopup::IncomingPopup(AppController* ctrl, UiHost* host, QWidget* parent)
 
     auto* person = new QHBoxLayout();
     person->setSpacing(10);
-    avatar_ = new Avatar(QStringLiteral("客"), 44, body);
+    avatar_ = new Avatar(QCoreApplication::translate("calldesk", "客"), 44, body);
     person->addWidget(avatar_);
     auto* pv = new QVBoxLayout();
     pv->setContentsMargins(0, 0, 0, 0);
@@ -54,7 +55,7 @@ IncomingPopup::IncomingPopup(AppController* ctrl, UiHost* host, QWidget* parent)
     pv->addWidget(name_);
     pv->addWidget(sub_);
     person->addLayout(pv, 1);
-    ai_can_ = chip(QStringLiteral("AI 可接待"), "purple", body);
+    ai_can_ = chip(QCoreApplication::translate("calldesk", "AI 可接待"), "purple", body);
     person->addWidget(ai_can_, 0, Qt::AlignVCenter);
     bv->addLayout(person);
 
@@ -67,9 +68,9 @@ IncomingPopup::IncomingPopup(AppController* ctrl, UiHost* host, QWidget* parent)
 
     auto* actions = new QHBoxLayout();
     actions->setSpacing(8);
-    auto* reject = btn(QStringLiteral("拒接"), "ghost", body);
-    auto* ai_btn = btn(QStringLiteral("AI 接听"), "ai", body);
-    auto* human = btn(QStringLiteral("人工接听"), "primary", body);
+    auto* reject = btn(QCoreApplication::translate("calldesk", "拒接"), "ghost", body);
+    auto* ai_btn = btn(QCoreApplication::translate("calldesk", "AI 接听"), "ai", body);
+    auto* human = btn(QCoreApplication::translate("calldesk", "人工接听"), "primary", body);
     reject->setFixedHeight(40);
     ai_btn->setFixedHeight(40);
     human->setFixedHeight(40);
@@ -120,7 +121,7 @@ void IncomingPopup::refresh() {
     int64_t ring_ms = snap.started_at_ms > 0 ? now - snap.started_at_ms : 0;
     if (ring_ms < 0) ring_ms = 0;
     const int secs = static_cast<int>(ring_ms / 1000);
-    ring_->setText(QStringLiteral("振铃中… %1:%2")
+    ring_->setText(QCoreApplication::translate("calldesk", "振铃中… %1:%2")
                        .arg(secs / 60, 2, 10, QLatin1Char('0'))
                        .arg(secs % 60, 2, 10, QLatin1Char('0')));
 
@@ -130,7 +131,7 @@ void IncomingPopup::refresh() {
             sip::Account a;
             if (ctrl_->accounts().get(snap.account_id, a)) acc = qs(a.name);
         }
-        title_->setText(QStringLiteral("来电 · ") + (acc.isEmpty() ? QStringLiteral("未知线路") : acc));
+        title_->setText(QCoreApplication::translate("calldesk", "来电 · ") + (acc.isEmpty() ? QCoreApplication::translate("calldesk", "未知线路") : acc));
 
         Contact c;
         bool has_c = !snap.contact_id.empty() && ctrl_->contacts().get(snap.contact_id, c);
@@ -142,22 +143,22 @@ void IncomingPopup::refresh() {
         avatar_->set_colors(col.first, col.second);
         sub_->setText(num_disp + QStringLiteral(" · ") +
                       (snap.prior_call_count > 0
-                           ? QStringLiteral("第 %1 次来电").arg(snap.prior_call_count + 1)
-                           : QStringLiteral("新来电")));
+                           ? QCoreApplication::translate("calldesk", "第 %1 次来电").arg(snap.prior_call_count + 1)
+                           : QCoreApplication::translate("calldesk", "新来电")));
 
         const bool ai_ok =
             ctrl_->ai().config_valid(nullptr) && ctrl_->settings().get_bool("ai.auto_answer_incoming", true);
         if (ai_ok)
-            set_chip(ai_can_, QStringLiteral("AI 可接待"), "purple");
+            set_chip(ai_can_, QCoreApplication::translate("calldesk", "AI 可接待"), "purple");
         else
-            set_chip(ai_can_, QStringLiteral("AI 不可用"), "gray");
+            set_chip(ai_can_, QCoreApplication::translate("calldesk", "AI 不可用"), "gray");
 
         QString l1;
         QString l2;
         if (has_c) {
-            if (!c.company.empty()) l1 = QStringLiteral("公司：") + qs(c.company);
+            if (!c.company.empty()) l1 = QCoreApplication::translate("calldesk", "公司：") + qs(c.company);
             if (!c.note.empty())
-                l1 = (l1.isEmpty() ? QString() : l1 + QStringLiteral(" · ")) + QStringLiteral("备注：") + qs(c.note);
+                l1 = (l1.isEmpty() ? QString() : l1 + QStringLiteral(" · ")) + QCoreApplication::translate("calldesk", "备注：") + qs(c.note);
         }
         CallRecordQuery q;
         q.filter = "all";
@@ -167,7 +168,7 @@ void IncomingPopup::refresh() {
         const auto prev = ctrl_->records().list(q);
         if (!prev.empty()) {
             const CallRecord& r = prev.front();
-            l2 = QStringLiteral("上次通话 ") + fmt_record_time(r.started_at, now) + QStringLiteral(" · ") +
+            l2 = QCoreApplication::translate("calldesk", "上次通话 ") + fmt_record_time(r.started_at, now) + QStringLiteral(" · ") +
                  result_label(r.result) +
                  (r.duration_sec > 0 ? QStringLiteral(" · ") + dur_sec(r.duration_sec) : QString());
         }

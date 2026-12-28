@@ -2,6 +2,7 @@
 // 账号与线路：左侧线路列表 + 右侧配置表单（基础信息 / 连接与安全 / DNS SRV 与出站代理 / 编码与路由 / 自动应答与 AI）
 #include <QAbstractButton>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QFrame>
 #include <QGridLayout>
@@ -29,9 +30,9 @@ namespace calldesk::ui {
 namespace {
 
 QString type_label(const std::string& t) {
-    if (t == "trunk") return QStringLiteral("运营商 SIP Trunk");
-    if (t == "intercom") return QStringLiteral("内线中继");
-    return QStringLiteral("PBX 分机");
+    if (t == "trunk") return QCoreApplication::translate("calldesk", "运营商 SIP Trunk");
+    if (t == "intercom") return QCoreApplication::translate("calldesk", "内线中继");
+    return QCoreApplication::translate("calldesk", "PBX 分机");
 }
 
 const char* type_chip_kind(const std::string& t) {
@@ -47,8 +48,8 @@ QString type_icon(const std::string& t) {
 }
 
 QString short_type_label(const std::string& t) {
-    if (t == "trunk") return QStringLiteral("运营商");
-    if (t == "intercom") return QStringLiteral("内线");
+    if (t == "trunk") return QCoreApplication::translate("calldesk", "运营商");
+    if (t == "intercom") return QCoreApplication::translate("calldesk", "内线");
     return QStringLiteral("PBX");
 }
 
@@ -141,8 +142,8 @@ AccountsView::AccountsView(AppController* ctrl, UiHost* host, QWidget* parent)
 
     auto* head = new QHBoxLayout();
     head->setSpacing(6);
-    head->addWidget(label(QStringLiteral("线路与账号"), 13, 600, "#16233A", list_card));
-    count_label_ = label(QStringLiteral("0 条"), 11, 400, "#8B99AD", list_card);
+    head->addWidget(label(QCoreApplication::translate("calldesk", "线路与账号"), 13, 600, "#16233A", list_card));
+    count_label_ = label(QCoreApplication::translate("calldesk", "0 条"), 11, 400, "#8B99AD", list_card);
     head->addWidget(count_label_);
     head->addStretch(1);
     lv->addLayout(head);
@@ -158,15 +159,15 @@ AccountsView::AccountsView(AppController* ctrl, UiHost* host, QWidget* parent)
     scroll->setWidget(list_box_);
     lv->addWidget(scroll, 1);
 
-    auto* add_btn = new QPushButton(QStringLiteral("＋ 新增线路"), list_card);
+    auto* add_btn = new QPushButton(QCoreApplication::translate("calldesk", "＋ 新增线路"), list_card);
     add_btn->setObjectName("accAdd");
     add_btn->setCursor(Qt::PointingHandCursor);
     add_btn->setFocusPolicy(Qt::NoFocus);
     auto* menu = new QMenu(add_btn);
-    menu->addAction(QStringLiteral("PBX 分机"), this, [this]() { start_new(QStringLiteral("pbx")); });
-    menu->addAction(QStringLiteral("运营商 SIP Trunk"), this,
+    menu->addAction(QCoreApplication::translate("calldesk", "PBX 分机"), this, [this]() { start_new(QStringLiteral("pbx")); });
+    menu->addAction(QCoreApplication::translate("calldesk", "运营商 SIP Trunk"), this,
                     [this]() { start_new(QStringLiteral("trunk")); });
-    menu->addAction(QStringLiteral("内线中继"), this,
+    menu->addAction(QCoreApplication::translate("calldesk", "内线中继"), this,
                     [this]() { start_new(QStringLiteral("intercom")); });
     add_btn->setMenu(menu);
     lv->addWidget(add_btn);
@@ -181,7 +182,7 @@ AccountsView::AccountsView(AppController* ctrl, UiHost* host, QWidget* parent)
     auto* note_lbl = new QLabel(note);
     note_lbl->setTextFormat(Qt::RichText);
     note_lbl->setWordWrap(true);
-    note_lbl->setText(QStringLiteral(
+    note_lbl->setText(QCoreApplication::translate("calldesk",
         "<span style='color:#3F5168; font-weight:600;'>PBX 与运营商可同时配置：</span>"
         "<span style='color:#6D7E95;'>呼入按注册线路自动路由，外呼可在拨号台切换线路或设置默认外呼线路；"
         "支持 DNS SRV 自动发现与 Outbound Proxy。</span>"));
@@ -213,8 +214,8 @@ AccountsView::AccountsView(AppController* ctrl, UiHost* host, QWidget* parent)
     title_col->addWidget(f_title_);
     auto* meta_row = new QHBoxLayout();
     meta_row->setSpacing(6);
-    f_type_chip_ = chip(QStringLiteral("PBX 分机"), "blue", fhead);
-    f_status_ = chip(QStringLiteral("未启用"), "gray", fhead);
+    f_type_chip_ = chip(QCoreApplication::translate("calldesk", "PBX 分机"), "blue", fhead);
+    f_status_ = chip(QCoreApplication::translate("calldesk", "未启用"), "gray", fhead);
     f_sub_ = label(QString(), 11, 400, "#8B99AD", fhead);
     f_sub_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     f_sub_->setMinimumWidth(0);
@@ -223,11 +224,11 @@ AccountsView::AccountsView(AppController* ctrl, UiHost* host, QWidget* parent)
     meta_row->addWidget(f_sub_, 1);
     title_col->addLayout(meta_row);
     fh->addLayout(title_col, 1);
-    fh->addWidget(label(QStringLiteral("启用"), 12, 400, "#4E6079", fhead));
+    fh->addWidget(label(QCoreApplication::translate("calldesk", "启用"), 12, 400, "#4E6079", fhead));
     f_enabled_ = new Switch(fhead);
-    f_enabled_->setToolTip(QStringLiteral("启用该线路"));
+    f_enabled_->setToolTip(QCoreApplication::translate("calldesk", "启用该线路"));
     fh->addWidget(f_enabled_);
-    btn_test_ = btn(QStringLiteral("测试连接"), "ghost", fhead);
+    btn_test_ = btn(QCoreApplication::translate("calldesk", "测试连接"), "ghost", fhead);
     btn_test_->setFixedHeight(32);
     btn_test_->setFocusPolicy(Qt::NoFocus);
     fh->addWidget(btn_test_);
@@ -246,35 +247,35 @@ AccountsView::AccountsView(AppController* ctrl, UiHost* host, QWidget* parent)
 
     // ---- 基础信息 ----
     f_name_ = new QLineEdit(body);
-    f_name_->setPlaceholderText(QStringLiteral("如：上海 PBX 分机 8001"));
+    f_name_->setPlaceholderText(QCoreApplication::translate("calldesk", "如：上海 PBX 分机 8001"));
     f_name_->setMaxLength(40);
     f_type_ = new QComboBox(body);
-    f_type_->addItem(QStringLiteral("PBX 分机"), QStringLiteral("pbx"));
-    f_type_->addItem(QStringLiteral("运营商 SIP Trunk"), QStringLiteral("trunk"));
-    f_type_->addItem(QStringLiteral("内线中继"), QStringLiteral("intercom"));
+    f_type_->addItem(QCoreApplication::translate("calldesk", "PBX 分机"), QStringLiteral("pbx"));
+    f_type_->addItem(QCoreApplication::translate("calldesk", "运营商 SIP Trunk"), QStringLiteral("trunk"));
+    f_type_->addItem(QCoreApplication::translate("calldesk", "内线中继"), QStringLiteral("intercom"));
     f_display_ = new QComboBox(body);
     f_display_->setEditable(true);
-    f_display_->lineEdit()->setPlaceholderText(QStringLiteral("如：林晓雨 8001"));
+    f_display_->lineEdit()->setPlaceholderText(QCoreApplication::translate("calldesk", "如：林晓雨 8001"));
     f_user_ = new QComboBox(body);
     f_user_->setEditable(true);
-    f_user_->lineEdit()->setPlaceholderText(QStringLiteral("分机号或 SIP 用户名"));
+    f_user_->lineEdit()->setPlaceholderText(QCoreApplication::translate("calldesk", "分机号或 SIP 用户名"));
     f_pass_ = new QLineEdit(body);
     f_pass_->setEchoMode(QLineEdit::Password);
     f_pass_->setMaxLength(128);
     f_domain_ = new QComboBox(body);
     f_domain_->setEditable(true);
-    f_domain_->lineEdit()->setPlaceholderText(QStringLiteral("如：pbx.yunqi.example.com"));
+    f_domain_->lineEdit()->setPlaceholderText(QCoreApplication::translate("calldesk", "如：pbx.yunqi.example.com"));
 
-    bv->addWidget(sec_title(QStringLiteral("基础信息"), body));
+    bv->addWidget(sec_title(QCoreApplication::translate("calldesk", "基础信息"), body));
     auto* g1 = new QGridLayout();
     g1->setHorizontalSpacing(14);
     g1->setVerticalSpacing(12);
-    g1->addWidget(form_field(QStringLiteral("线路名称"), f_name_, QString(), body), 0, 0);
-    g1->addWidget(form_field(QStringLiteral("线路类型"), f_type_, QString(), body), 0, 1);
-    g1->addWidget(form_field(QStringLiteral("显示名称（Caller ID）"), f_display_, QString(), body), 1, 0);
-    g1->addWidget(form_field(QStringLiteral("用户名 / 分机号"), f_user_, QString(), body), 1, 1);
-    g1->addWidget(form_field(QStringLiteral("认证密码"), f_pass_, QString(), body), 2, 0);
-    g1->addWidget(form_field(QStringLiteral("域名 / Realm"), f_domain_, QString(), body), 2, 1);
+    g1->addWidget(form_field(QCoreApplication::translate("calldesk", "线路名称"), f_name_, QString(), body), 0, 0);
+    g1->addWidget(form_field(QCoreApplication::translate("calldesk", "线路类型"), f_type_, QString(), body), 0, 1);
+    g1->addWidget(form_field(QCoreApplication::translate("calldesk", "显示名称（Caller ID）"), f_display_, QString(), body), 1, 0);
+    g1->addWidget(form_field(QCoreApplication::translate("calldesk", "用户名 / 分机号"), f_user_, QString(), body), 1, 1);
+    g1->addWidget(form_field(QCoreApplication::translate("calldesk", "认证密码"), f_pass_, QString(), body), 2, 0);
+    g1->addWidget(form_field(QCoreApplication::translate("calldesk", "域名 / Realm"), f_domain_, QString(), body), 2, 1);
     g1->setColumnStretch(0, 1);
     g1->setColumnStretch(1, 1);
     bv->addLayout(g1);
@@ -288,35 +289,35 @@ AccountsView::AccountsView(AppController* ctrl, UiHost* host, QWidget* parent)
     f_transport_->addItem(QStringLiteral("TCP"), QStringLiteral("tcp"));
     f_transport_->addItem(QStringLiteral("TLS"), QStringLiteral("tls"));
     f_srtp_ = new QComboBox(body);
-    f_srtp_->addItem(QStringLiteral("可选（优先加密）"), QStringLiteral("optional"));
-    f_srtp_->addItem(QStringLiteral("关闭"), QStringLiteral("off"));
-    f_srtp_->addItem(QStringLiteral("强制"), QStringLiteral("mandatory"));
+    f_srtp_->addItem(QCoreApplication::translate("calldesk", "可选（优先加密）"), QStringLiteral("optional"));
+    f_srtp_->addItem(QCoreApplication::translate("calldesk", "关闭"), QStringLiteral("off"));
+    f_srtp_->addItem(QCoreApplication::translate("calldesk", "强制"), QStringLiteral("mandatory"));
     f_reg_ = new QSpinBox(body);
     f_reg_->setRange(60, 3600);
     f_reg_->setSingleStep(30);
-    f_reg_->setSuffix(QStringLiteral(" 秒"));
+    f_reg_->setSuffix(QCoreApplication::translate("calldesk", " 秒"));
     f_keep_ = new QSpinBox(body);
     f_keep_->setRange(10, 300);
     f_keep_->setSingleStep(5);
-    f_keep_->setSuffix(QStringLiteral(" 秒"));
+    f_keep_->setSuffix(QCoreApplication::translate("calldesk", " 秒"));
     f_stun_ = new QLineEdit(body);
     f_stun_->setProperty("mono", "true");
-    f_stun_->setPlaceholderText(QStringLiteral("stun:stun.example.com:3478（可选）"));
+    f_stun_->setPlaceholderText(QCoreApplication::translate("calldesk", "stun:stun.example.com:3478（可选）"));
 
-    bv->addWidget(sec_title(QStringLiteral("连接与安全"), body));
+    bv->addWidget(sec_title(QCoreApplication::translate("calldesk", "连接与安全"), body));
     auto* g2 = new QGridLayout();
     g2->setHorizontalSpacing(14);
     g2->setVerticalSpacing(12);
-    g2->addWidget(form_field(QStringLiteral("SIP 服务器 / Proxy"), f_server_,
-                             QStringLiteral("格式：sip:主机:端口 或 sips:主机:端口；未写端口时 UDP/TCP 用 5060，TLS 用 5061"),
+    g2->addWidget(form_field(QCoreApplication::translate("calldesk", "SIP 服务器 / Proxy"), f_server_,
+                             QCoreApplication::translate("calldesk", "格式：sip:主机:端口 或 sips:主机:端口；未写端口时 UDP/TCP 用 5060，TLS 用 5061"),
                              body),
                   0, 0, 1, 2);
-    g2->addWidget(form_field(QStringLiteral("传输方式"), f_transport_, QString(), body), 1, 0);
-    g2->addWidget(form_field(QStringLiteral("媒体加密（SRTP）"), f_srtp_, QString(), body), 1, 1);
-    g2->addWidget(form_field(QStringLiteral("注册有效期（秒）"), f_reg_, QString(), body), 2, 0);
-    g2->addWidget(form_field(QStringLiteral("心跳间隔（秒）"), f_keep_, QString(), body), 2, 1);
-    g2->addWidget(form_field(QStringLiteral("STUN / TURN 服务器"), f_stun_,
-                             QStringLiteral("可选；格式：stun:主机:端口 或 turn:主机:端口"), body),
+    g2->addWidget(form_field(QCoreApplication::translate("calldesk", "传输方式"), f_transport_, QString(), body), 1, 0);
+    g2->addWidget(form_field(QCoreApplication::translate("calldesk", "媒体加密（SRTP）"), f_srtp_, QString(), body), 1, 1);
+    g2->addWidget(form_field(QCoreApplication::translate("calldesk", "注册有效期（秒）"), f_reg_, QString(), body), 2, 0);
+    g2->addWidget(form_field(QCoreApplication::translate("calldesk", "心跳间隔（秒）"), f_keep_, QString(), body), 2, 1);
+    g2->addWidget(form_field(QCoreApplication::translate("calldesk", "STUN / TURN 服务器"), f_stun_,
+                             QCoreApplication::translate("calldesk", "可选；格式：stun:主机:端口 或 turn:主机:端口"), body),
                   3, 0, 1, 2);
     g2->setColumnStretch(0, 1);
     g2->setColumnStretch(1, 1);
@@ -326,66 +327,66 @@ AccountsView::AccountsView(AppController* ctrl, UiHost* host, QWidget* parent)
     f_srv_on_ = new Switch(body);
     f_srv_domain_ = new QLineEdit(body);
     f_srv_domain_->setProperty("mono", "true");
-    f_srv_domain_->setPlaceholderText(QStringLiteral("如：_sips._tcp.example.com（可留空）"));
+    f_srv_domain_->setPlaceholderText(QCoreApplication::translate("calldesk", "如：_sips._tcp.example.com（可留空）"));
     f_srv_mode_ = new QComboBox(body);
-    f_srv_mode_->addItem(QStringLiteral("优先 SRV，回退 A 记录"), QStringLiteral("srv_prefer"));
-    f_srv_mode_->addItem(QStringLiteral("仅 SRV（不回退）"), QStringLiteral("srv_only"));
-    f_srv_mode_->addItem(QStringLiteral("关闭（直连 SIP 服务器）"), QStringLiteral("off"));
+    f_srv_mode_->addItem(QCoreApplication::translate("calldesk", "优先 SRV，回退 A 记录"), QStringLiteral("srv_prefer"));
+    f_srv_mode_->addItem(QCoreApplication::translate("calldesk", "仅 SRV（不回退）"), QStringLiteral("srv_only"));
+    f_srv_mode_->addItem(QCoreApplication::translate("calldesk", "关闭（直连 SIP 服务器）"), QStringLiteral("off"));
     f_ob_on_ = new Switch(body);
     f_outbound_ = new QLineEdit(body);
     f_outbound_->setProperty("mono", "true");
     f_outbound_->setPlaceholderText(QStringLiteral("sip:proxy.example.com:5080;transport=tcp"));
     f_ob_auth_ = new QComboBox(body);
-    f_ob_auth_->addItem(QStringLiteral("与账号凭证相同"), QStringLiteral("same"));
-    f_ob_auth_->addItem(QStringLiteral("使用单独代理账号"), QStringLiteral("separate"));
-    f_ob_auth_->addItem(QStringLiteral("无需认证"), QStringLiteral("none"));
+    f_ob_auth_->addItem(QCoreApplication::translate("calldesk", "与账号凭证相同"), QStringLiteral("same"));
+    f_ob_auth_->addItem(QCoreApplication::translate("calldesk", "使用单独代理账号"), QStringLiteral("separate"));
+    f_ob_auth_->addItem(QCoreApplication::translate("calldesk", "无需认证"), QStringLiteral("none"));
     f_ob_media_ = new QComboBox(body);
-    f_ob_media_->addItem(QStringLiteral("仅 SIP 信令走代理（推荐）"), QStringLiteral("sip_only"));
-    f_ob_media_->addItem(QStringLiteral("信令与 RTP 媒体均经代理"), QStringLiteral("sip_rtp"));
+    f_ob_media_->addItem(QCoreApplication::translate("calldesk", "仅 SIP 信令走代理（推荐）"), QStringLiteral("sip_only"));
+    f_ob_media_->addItem(QCoreApplication::translate("calldesk", "信令与 RTP 媒体均经代理"), QStringLiteral("sip_rtp"));
     f_ob_user_ = new QLineEdit(body);
-    f_ob_user_->setPlaceholderText(QStringLiteral("代理账号用户名"));
+    f_ob_user_->setPlaceholderText(QCoreApplication::translate("calldesk", "代理账号用户名"));
 
-    bv->addWidget(sec_title(QStringLiteral("DNS SRV 与出站代理"), body));
-    bv->addWidget(switch_box(QStringLiteral("DNS SRV 自动发现"),
-                             QStringLiteral("按 RFC 3263 查询 _sip._udp / _sip._tcp / _sips._tcp，自动获取主机、端口、优先级与权重"),
+    bv->addWidget(sec_title(QCoreApplication::translate("calldesk", "DNS SRV 与出站代理"), body));
+    bv->addWidget(switch_box(QCoreApplication::translate("calldesk", "DNS SRV 自动发现"),
+                             QCoreApplication::translate("calldesk", "按 RFC 3263 查询 _sip._udp / _sip._tcp / _sips._tcp，自动获取主机、端口、优先级与权重"),
                              f_srv_on_, body));
     auto* g3 = new QGridLayout();
     g3->setHorizontalSpacing(14);
     g3->setVerticalSpacing(12);
-    g3->addWidget(form_field(QStringLiteral("SRV 查询域名"), f_srv_domain_,
-                             QStringLiteral("留空则按「域名 / Realm」自动拼接；也支持填写 yunqi.example.com 自动推导"),
+    g3->addWidget(form_field(QCoreApplication::translate("calldesk", "SRV 查询域名"), f_srv_domain_,
+                             QCoreApplication::translate("calldesk", "留空则按「域名 / Realm」自动拼接；也支持填写 yunqi.example.com 自动推导"),
                              body),
                   0, 0);
-    g3->addWidget(form_field(QStringLiteral("解析策略"), f_srv_mode_, QString(), body), 0, 1);
+    g3->addWidget(form_field(QCoreApplication::translate("calldesk", "解析策略"), f_srv_mode_, QString(), body), 0, 1);
     g3->setColumnStretch(0, 1);
     g3->setColumnStretch(1, 1);
     bv->addLayout(g3);
-    bv->addWidget(switch_box(QStringLiteral("启用出站代理（Outbound Proxy）"),
-                             QStringLiteral("所有 SIP 请求经指定代理转发，适用于 NAT、专网与运营商接入；可与 DNS SRV 同时使用"),
+    bv->addWidget(switch_box(QCoreApplication::translate("calldesk", "启用出站代理（Outbound Proxy）"),
+                             QCoreApplication::translate("calldesk", "所有 SIP 请求经指定代理转发，适用于 NAT、专网与运营商接入；可与 DNS SRV 同时使用"),
                              f_ob_on_, body));
     auto* g4 = new QGridLayout();
     g4->setHorizontalSpacing(14);
     g4->setVerticalSpacing(12);
-    g4->addWidget(form_field(QStringLiteral("Outbound Proxy 地址"), f_outbound_,
-                             QStringLiteral("格式：sip:主机:端口;transport=tcp|tls|udp；也可只写 sip:主机 由 SRV 解析代理端口"),
+    g4->addWidget(form_field(QCoreApplication::translate("calldesk", "Outbound Proxy 地址"), f_outbound_,
+                             QCoreApplication::translate("calldesk", "格式：sip:主机:端口;transport=tcp|tls|udp；也可只写 sip:主机 由 SRV 解析代理端口"),
                              body),
                   0, 0, 1, 2);
-    g4->addWidget(form_field(QStringLiteral("代理认证"), f_ob_auth_, QString(), body), 1, 0);
-    g4->addWidget(form_field(QStringLiteral("媒体（RTP）路径"), f_ob_media_, QString(), body), 1, 1);
-    f_ob_user_wrap_ = form_field(QStringLiteral("代理账号（单独认证）"), f_ob_user_,
-                                 QStringLiteral("仅在「使用单独代理账号」时需要填写"), body);
+    g4->addWidget(form_field(QCoreApplication::translate("calldesk", "代理认证"), f_ob_auth_, QString(), body), 1, 0);
+    g4->addWidget(form_field(QCoreApplication::translate("calldesk", "媒体（RTP）路径"), f_ob_media_, QString(), body), 1, 1);
+    f_ob_user_wrap_ = form_field(QCoreApplication::translate("calldesk", "代理账号（单独认证）"), f_ob_user_,
+                                 QCoreApplication::translate("calldesk", "仅在「使用单独代理账号」时需要填写"), body);
     g4->addWidget(f_ob_user_wrap_, 2, 0, 1, 2);
     g4->setColumnStretch(0, 1);
     g4->setColumnStretch(1, 1);
     bv->addLayout(g4);
 
     // ---- 编码与路由 ----
-    bv->addWidget(sec_title(QStringLiteral("编码与路由"), body));
+    bv->addWidget(sec_title(QCoreApplication::translate("calldesk", "编码与路由"), body));
     auto* codec_wrap = new QWidget(body);
     auto* cv = new QVBoxLayout(codec_wrap);
     cv->setContentsMargins(0, 0, 0, 0);
     cv->setSpacing(6);
-    cv->addWidget(label(QStringLiteral("编码优先级（按顺序协商）"), 11, 500, "#5C6D85", codec_wrap));
+    cv->addWidget(label(QCoreApplication::translate("calldesk", "编码优先级（按顺序协商）"), 11, 500, "#5C6D85", codec_wrap));
     auto* codec_row = new QHBoxLayout();
     codec_row->setSpacing(6);
     codec_box_ = new QWidget(codec_wrap);
@@ -393,8 +394,8 @@ AccountsView::AccountsView(AppController* ctrl, UiHost* host, QWidget* parent)
     cbl->setContentsMargins(0, 0, 0, 0);
     cbl->setSpacing(6);
     codec_row->addWidget(codec_box_);
-    codec_up_ = icon_btn(QStringLiteral("↑"), QStringLiteral("上移所选编码"), codec_wrap);
-    codec_down_ = icon_btn(QStringLiteral("↓"), QStringLiteral("下移所选编码"), codec_wrap);
+    codec_up_ = icon_btn(QStringLiteral("↑"), QCoreApplication::translate("calldesk", "上移所选编码"), codec_wrap);
+    codec_down_ = icon_btn(QStringLiteral("↓"), QCoreApplication::translate("calldesk", "下移所选编码"), codec_wrap);
     codec_up_->setFixedSize(30, 30);
     codec_down_->setFixedSize(30, 30);
     codec_up_->setFocusPolicy(Qt::NoFocus);
@@ -403,42 +404,42 @@ AccountsView::AccountsView(AppController* ctrl, UiHost* host, QWidget* parent)
     codec_row->addWidget(codec_down_);
     codec_row->addStretch(1);
     cv->addLayout(codec_row);
-    auto* codec_hint = label(QStringLiteral("点击选择一个编码，再用 ↑ ↓ 调整协商顺序；排在前面的编码优先使用"), 11, 400, "#8B99AD", codec_wrap);
+    auto* codec_hint = label(QCoreApplication::translate("calldesk", "点击选择一个编码，再用 ↑ ↓ 调整协商顺序；排在前面的编码优先使用"), 11, 400, "#8B99AD", codec_wrap);
     cv->addWidget(codec_hint);
     bv->addWidget(codec_wrap);
 
     f_prefix_ = new QComboBox(body);
     f_prefix_->setEditable(true);
-    f_prefix_->lineEdit()->setPlaceholderText(QStringLiteral("如 9（可留空）"));
+    f_prefix_->lineEdit()->setPlaceholderText(QCoreApplication::translate("calldesk", "如 9（可留空）"));
     f_prefix_->lineEdit()->setMaxLength(6);
     f_conc_ = new QComboBox(body);
-    f_conc_->addItem(QStringLiteral("1 路（当前坐席）"), 1);
-    f_conc_->addItem(QStringLiteral("2 路"), 2);
-    f_conc_->addItem(QStringLiteral("4 路"), 4);
+    f_conc_->addItem(QCoreApplication::translate("calldesk", "1 路（当前坐席）"), 1);
+    f_conc_->addItem(QCoreApplication::translate("calldesk", "2 路"), 2);
+    f_conc_->addItem(QCoreApplication::translate("calldesk", "4 路"), 4);
     auto* g5 = new QGridLayout();
     g5->setHorizontalSpacing(14);
     g5->setVerticalSpacing(12);
-    g5->addWidget(form_field(QStringLiteral("外呼前缀"), f_prefix_,
-                             QStringLiteral("外呼时自动加在号码前；3–6 位分机号不加前缀"), body),
+    g5->addWidget(form_field(QCoreApplication::translate("calldesk", "外呼前缀"), f_prefix_,
+                             QCoreApplication::translate("calldesk", "外呼时自动加在号码前；3–6 位分机号不加前缀"), body),
                   0, 0);
-    g5->addWidget(form_field(QStringLiteral("最大并发通话"), f_conc_, QString(), body), 0, 1);
+    g5->addWidget(form_field(QCoreApplication::translate("calldesk", "最大并发通话"), f_conc_, QString(), body), 0, 1);
     g5->setColumnStretch(0, 1);
     g5->setColumnStretch(1, 1);
     bv->addLayout(g5);
 
     // ---- 自动应答与 AI ----
-    bv->addWidget(sec_title(QStringLiteral("自动应答与 AI"), body));
+    bv->addWidget(sec_title(QCoreApplication::translate("calldesk", "自动应答与 AI"), body));
     f_auto_answer_ = new Switch(body);
     f_ai_auto_ = new Switch(body);
     f_ai_auto_->set_ai(true);
     auto* g6 = new QGridLayout();
     g6->setHorizontalSpacing(14);
     g6->setVerticalSpacing(10);
-    g6->addWidget(switch_box(QStringLiteral("来电自动接听"),
-                             QStringLiteral("此线路呼入时由坐席端立即接听"), f_auto_answer_, body),
+    g6->addWidget(switch_box(QCoreApplication::translate("calldesk", "来电自动接听"),
+                             QCoreApplication::translate("calldesk", "此线路呼入时由坐席端立即接听"), f_auto_answer_, body),
                   0, 0);
-    g6->addWidget(switch_box(QStringLiteral("AI 自动接待"),
-                             QStringLiteral("来电接通后直接交给 AI 接管对话"), f_ai_auto_, body),
+    g6->addWidget(switch_box(QCoreApplication::translate("calldesk", "AI 自动接待"),
+                             QCoreApplication::translate("calldesk", "来电接通后直接交给 AI 接管对话"), f_ai_auto_, body),
                   0, 1);
     g6->setColumnStretch(0, 1);
     g6->setColumnStretch(1, 1);
@@ -454,19 +455,19 @@ AccountsView::AccountsView(AppController* ctrl, UiHost* host, QWidget* parent)
     auto* ft = new QHBoxLayout(foot);
     ft->setContentsMargins(18, 11, 18, 11);
     ft->setSpacing(8);
-    btn_delete_ = btn(QStringLiteral("删除线路"), "dangerGhost", foot);
+    btn_delete_ = btn(QCoreApplication::translate("calldesk", "删除线路"), "dangerGhost", foot);
     btn_delete_->setFixedHeight(32);
     btn_delete_->setFocusPolicy(Qt::NoFocus);
     ft->addWidget(btn_delete_);
-    btn_default_ = btn(QStringLiteral("设为默认外呼线路"), "ghost", foot);
+    btn_default_ = btn(QCoreApplication::translate("calldesk", "设为默认外呼线路"), "ghost", foot);
     btn_default_->setFixedHeight(32);
     btn_default_->setFocusPolicy(Qt::NoFocus);
     ft->addWidget(btn_default_);
     ft->addStretch(1);
-    auto* cancel_btn = btn(QStringLiteral("取消"), "ghost", foot);
+    auto* cancel_btn = btn(QCoreApplication::translate("calldesk", "取消"), "ghost", foot);
     cancel_btn->setFocusPolicy(Qt::NoFocus);
     ft->addWidget(cancel_btn);
-    auto* save_btn = btn(QStringLiteral("保存更改"), "primary", foot);
+    auto* save_btn = btn(QCoreApplication::translate("calldesk", "保存更改"), "primary", foot);
     save_btn->setFocusPolicy(Qt::NoFocus);
     ft->addWidget(save_btn);
     fv->addWidget(foot);
@@ -476,7 +477,7 @@ AccountsView::AccountsView(AppController* ctrl, UiHost* host, QWidget* parent)
         if (loading_form_) return;
         edit_.name = ss(t.trimmed());
         const QString shown = t.trimmed();
-        f_title_->setText(shown.isEmpty() ? (is_new() ? QStringLiteral("新建线路") : QStringLiteral("未命名线路"))
+        f_title_->setText(shown.isEmpty() ? (is_new() ? QCoreApplication::translate("calldesk", "新建线路") : QCoreApplication::translate("calldesk", "未命名线路"))
                                           : shown);
     });
     connect(f_type_, &QComboBox::currentIndexChanged, this, [this](int) {
@@ -563,15 +564,15 @@ AccountsView::AccountsView(AppController* ctrl, UiHost* host, QWidget* parent)
         if (loading_form_ || is_new() || editing_id_.empty()) return;
         std::string err;
         if (!ctrl_->set_account_enabled(editing_id_, on, &err)) {
-            host_->toast(qs(err.empty() ? std::string("操作失败") : err), true);
+            host_->toast(qs(err.empty() ? QCoreApplication::translate("calldesk", "操作失败").toStdString() : err), true);
             loading_form_ = true;
             f_enabled_->set_checked_silent(!on);
             loading_form_ = false;
             return;
         }
         edit_.enabled = on;
-        host_->toast(on ? QStringLiteral("线路已启用，正在注册 SIP 账号…")
-                        : QStringLiteral("线路已停用，已取消注册"));
+        host_->toast(on ? QCoreApplication::translate("calldesk", "线路已启用，正在注册 SIP 账号…")
+                        : QCoreApplication::translate("calldesk", "线路已停用，已取消注册"));
         host_->refresh_all();
     });
 
@@ -579,7 +580,7 @@ AccountsView::AccountsView(AppController* ctrl, UiHost* host, QWidget* parent)
         if (editing_id_.empty()) return;
         const sip::TestResult r = ctrl_->sip().test_connection(editing_id_);
         QString msg = qs(r.message);
-        if (msg.isEmpty()) msg = r.ok ? QStringLiteral("连接测试通过") : QStringLiteral("连接测试失败");
+        if (msg.isEmpty()) msg = r.ok ? QCoreApplication::translate("calldesk", "连接测试通过") : QCoreApplication::translate("calldesk", "连接测试失败");
         host_->toast(msg, !r.ok);
     });
 
@@ -587,26 +588,26 @@ AccountsView::AccountsView(AppController* ctrl, UiHost* host, QWidget* parent)
         if (editing_id_.empty()) return;
         std::string err;
         if (!ctrl_->set_default_account(editing_id_, &err)) {
-            host_->toast(qs(err.empty() ? std::string("设置默认外呼线路失败") : err), true);
+            host_->toast(qs(err.empty() ? QCoreApplication::translate("calldesk", "设置默认外呼线路失败").toStdString() : err), true);
             return;
         }
-        host_->toast(QStringLiteral("已将「%1」设为默认外呼线路").arg(qs(edit_.name)));
+        host_->toast(QCoreApplication::translate("calldesk", "已将「%1」设为默认外呼线路").arg(qs(edit_.name)));
         host_->refresh_all();
     });
 
     connect(btn_delete_, &QPushButton::clicked, this, [this]() {
         if (editing_id_.empty()) return;
         const auto answer = QMessageBox::question(
-            this, QStringLiteral("删除线路"),
-            QStringLiteral("确定删除线路「%1」吗？删除后将停止注册，且不可恢复。").arg(qs(edit_.name)),
+            this, QCoreApplication::translate("calldesk", "删除线路"),
+            QCoreApplication::translate("calldesk", "确定删除线路「%1」吗？删除后将停止注册，且不可恢复。").arg(qs(edit_.name)),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
         if (answer != QMessageBox::Yes) return;
         std::string err;
         if (!ctrl_->remove_account(editing_id_, &err)) {
-            host_->toast(qs(err.empty() ? std::string("删除失败") : err), true);
+            host_->toast(qs(err.empty() ? QCoreApplication::translate("calldesk", "删除失败").toStdString() : err), true);
             return;
         }
-        host_->toast(QStringLiteral("线路已删除"));
+        host_->toast(QCoreApplication::translate("calldesk", "线路已删除"));
         editing_id_.clear();
         selected_id_.clear();
         new_mode_ = false;
@@ -637,20 +638,20 @@ AccountsView::AccountsView(AppController* ctrl, UiHost* host, QWidget* parent)
         const std::string pwd = ss(f_pass_->text());
         std::string err;
         if (!ctrl_->save_account(edit_, pwd, &err)) {
-            host_->toast(qs(err.empty() ? std::string("保存线路失败") : err), true);
+            host_->toast(qs(err.empty() ? QCoreApplication::translate("calldesk", "保存线路失败").toStdString() : err), true);
             return;
         }
         editing_id_ = edit_.id;
         selected_id_ = edit_.id;
         new_mode_ = false;
-        host_->toast(QStringLiteral("线路配置已保存，正在重新注册 SIP 账号…"));
+        host_->toast(QCoreApplication::translate("calldesk", "线路配置已保存，正在重新注册 SIP 账号…"));
         fill_form();
         reload_list();
         host_->refresh_all();
     });
 
     // 初始为空态：首次 refresh() 会载入第一条线路或进入新建
-    f_title_->setText(QStringLiteral("线路与账号"));
+    f_title_->setText(QCoreApplication::translate("calldesk", "线路与账号"));
 }
 
 void AccountsView::refresh() {
@@ -674,9 +675,9 @@ void AccountsView::reload_list() {
         if (QWidget* w = it->widget()) w->deleteLater();
         delete it;
     }
-    count_label_->setText(QStringLiteral("%1 条").arg(rows_.size()));
+    count_label_->setText(QCoreApplication::translate("calldesk", "%1 条").arg(rows_.size()));
     if (rows_.empty()) {
-        auto* empty = label(QStringLiteral("还没有配置线路\n点击下方「新增线路」开始配置"), 11, 400, "#8B99AD", list_box_);
+        auto* empty = label(QCoreApplication::translate("calldesk", "还没有配置线路\n点击下方「新增线路」开始配置"), 11, 400, "#8B99AD", list_box_);
         empty->setAlignment(Qt::AlignCenter);
         empty->setWordWrap(true);
         empty->setMinimumHeight(120);
@@ -716,15 +717,15 @@ void AccountsView::reload_list() {
 
         QString sub;
         if (acc.type == "pbx") {
-            sub = QStringLiteral("分机 %1").arg(qs(acc.username));
+            sub = QCoreApplication::translate("calldesk", "分机 %1").arg(qs(acc.username));
         } else {
             sub = qs(format_dial_display(acc.username));
             if (sub.isEmpty()) sub = qs(acc.username);
         }
         if (acc.is_default_outbound) {
-            sub += QStringLiteral(" · 默认外呼");
+            sub += QCoreApplication::translate("calldesk", " · 默认外呼");
         } else if (!acc.enabled) {
-            sub += QStringLiteral(" · 未启用");
+            sub += QCoreApplication::translate("calldesk", " · 未启用");
         }
         v->addWidget(label(sub, 11, 400, "#8B99AD", b));
         h->addLayout(v, 1);
@@ -734,7 +735,7 @@ void AccountsView::reload_list() {
         dot->setFixedSize(8, 8);
         dot->setStyleSheet(QStringLiteral("background:%1; border-radius:4px;")
                                .arg(reg_dot_color(rt.state, acc.enabled).name()));
-        dot->setToolTip(QStringLiteral("注册状态：%1").arg(qs(sip::to_string(rt.state))));
+        dot->setToolTip(QCoreApplication::translate("calldesk", "注册状态：%1").arg(qs(sip::to_string(rt.state))));
         h->addWidget(dot, 0, Qt::AlignVCenter);
 
         connect(b, &QPushButton::clicked, this, [this, acc]() {
@@ -752,7 +753,7 @@ void AccountsView::reload_list() {
 void AccountsView::load_account(const std::string& id) {
     sip::Account acc;
     if (!ctrl_->accounts().get(id, acc)) {
-        host_->toast(QStringLiteral("线路不存在或已被删除"), true);
+        host_->toast(QCoreApplication::translate("calldesk", "线路不存在或已被删除"), true);
         rows_ = ctrl_->accounts().list_all();
         editing_id_.clear();
         selected_id_.clear();
@@ -796,15 +797,15 @@ void AccountsView::fill_form() {
     loading_form_ = true;
     const bool fresh = is_new();
     const QString nm = qs(edit_.name);
-    f_title_->setText((fresh && nm.isEmpty()) ? QStringLiteral("新建线路")
-                                             : (nm.isEmpty() ? QStringLiteral("未命名线路") : nm));
+    f_title_->setText((fresh && nm.isEmpty()) ? QCoreApplication::translate("calldesk", "新建线路")
+                                             : (nm.isEmpty() ? QCoreApplication::translate("calldesk", "未命名线路") : nm));
     set_chip(f_type_chip_, type_label(edit_.type), type_chip_kind(edit_.type));
     select_data(f_type_, qs(edit_.type));
     f_display_->setEditText(qs(edit_.display));
     f_user_->setEditText(qs(edit_.username));
     f_pass_->clear();
-    f_pass_->setPlaceholderText(fresh ? QStringLiteral("输入 SIP 认证密码")
-                                      : QStringLiteral("已保存，输入以修改"));
+    f_pass_->setPlaceholderText(fresh ? QCoreApplication::translate("calldesk", "输入 SIP 认证密码")
+                                      : QCoreApplication::translate("calldesk", "已保存，输入以修改"));
     f_domain_->setEditText(qs(edit_.domain));
     f_server_->setText(qs(edit_.server));
     select_data(f_transport_, qs(sip::to_string(edit_.transport)));
@@ -889,7 +890,7 @@ void AccountsView::rebuild_codecs() {
         delete it;
     }
     if (edit_.codecs.empty()) {
-        lay->addWidget(label(QStringLiteral("未配置编码"), 11, 400, "#8B99AD", codec_box_));
+        lay->addWidget(label(QCoreApplication::translate("calldesk", "未配置编码"), 11, 400, "#8B99AD", codec_box_));
         return;
     }
     for (int i = 0; i < static_cast<int>(edit_.codecs.size()); ++i) {
@@ -911,13 +912,13 @@ void AccountsView::rebuild_codecs() {
 
 void AccountsView::update_header_status() {
     if (new_mode_) {
-        f_title_->setText(edit_.name.empty() ? QStringLiteral("新建线路") : qs(edit_.name));
+        f_title_->setText(edit_.name.empty() ? QCoreApplication::translate("calldesk", "新建线路") : qs(edit_.name));
         set_chip(f_type_chip_, type_label(edit_.type), type_chip_kind(edit_.type));
-        set_chip(f_status_, QStringLiteral("未保存"), "gray");
-        f_sub_->setText(QStringLiteral("填写线路参数并保存后开始注册"));
+        set_chip(f_status_, QCoreApplication::translate("calldesk", "未保存"), "gray");
+        f_sub_->setText(QCoreApplication::translate("calldesk", "填写线路参数并保存后开始注册"));
         f_sub_->setToolTip(f_sub_->text());
         btn_default_->setEnabled(false);
-        btn_default_->setText(QStringLiteral("设为默认外呼线路"));
+        btn_default_->setText(QCoreApplication::translate("calldesk", "设为默认外呼线路"));
         btn_test_->setEnabled(false);
         btn_delete_->setEnabled(false);
         return;
@@ -928,53 +929,53 @@ void AccountsView::update_header_status() {
     const bool found = ctrl_->accounts().get(editing_id_, cur);
     const bool is_default = found && cur.is_default_outbound;
 
-    f_title_->setText(edit_.name.empty() ? (found ? qs(cur.name) : QStringLiteral("未命名线路"))
+    f_title_->setText(edit_.name.empty() ? (found ? qs(cur.name) : QCoreApplication::translate("calldesk", "未命名线路"))
                                          : qs(edit_.name));
     set_chip(f_type_chip_, type_label(edit_.type), type_chip_kind(edit_.type));
 
     const sip::RegRuntime rt = ctrl_->sip().registration(editing_id_);
     const bool enabled = edit_.enabled;
     if (!enabled || rt.state == sip::RegState::Disabled) {
-        set_chip(f_status_, QStringLiteral("未启用"), "gray");
-        f_sub_->setText(QStringLiteral("线路未启用，不发起注册"));
+        set_chip(f_status_, QCoreApplication::translate("calldesk", "未启用"), "gray");
+        f_sub_->setText(QCoreApplication::translate("calldesk", "线路未启用，不发起注册"));
     } else if (rt.state == sip::RegState::Registered) {
-        set_chip(f_status_, QStringLiteral("● 已注册"), "green");
+        set_chip(f_status_, QCoreApplication::translate("calldesk", "● 已注册"), "green");
         QString sub = rt.registered_at_ms > 0
-                          ? QStringLiteral("上次注册 %1").arg(fmt_record_time(rt.registered_at_ms, QDateTime::currentMSecsSinceEpoch()))
-                          : QStringLiteral("已注册");
-        if (rt.last_rtt_ms >= 0) sub += QStringLiteral(" · 响应 %1ms").arg(rt.last_rtt_ms);
+                          ? QCoreApplication::translate("calldesk", "上次注册 %1").arg(fmt_record_time(rt.registered_at_ms, QDateTime::currentMSecsSinceEpoch()))
+                          : QCoreApplication::translate("calldesk", "已注册");
+        if (rt.last_rtt_ms >= 0) sub += QCoreApplication::translate("calldesk", " · 响应 %1ms").arg(rt.last_rtt_ms);
         f_sub_->setText(sub);
     } else if (rt.state == sip::RegState::Registering) {
-        set_chip(f_status_, QStringLiteral("注册中…"), "amber");
-        f_sub_->setText(QStringLiteral("正在发起 REGISTER 注册"));
+        set_chip(f_status_, QCoreApplication::translate("calldesk", "注册中…"), "amber");
+        f_sub_->setText(QCoreApplication::translate("calldesk", "正在发起 REGISTER 注册"));
     } else if (rt.state == sip::RegState::Failed) {
-        set_chip(f_status_, QStringLiteral("注册失败"), "red");
+        set_chip(f_status_, QCoreApplication::translate("calldesk", "注册失败"), "red");
         QString detail = qs(rt.last_error.empty() ? rt.reason : rt.last_error);
-        if (detail.isEmpty()) detail = QStringLiteral("请检查服务器地址、账号与密码");
+        if (detail.isEmpty()) detail = QCoreApplication::translate("calldesk", "请检查服务器地址、账号与密码");
         if (rt.code > 0) detail = QStringLiteral("SIP %1 · %2").arg(rt.code).arg(detail);
         f_sub_->setText(detail);
     } else if (rt.state == sip::RegState::Expired) {
-        set_chip(f_status_, QStringLiteral("注册已过期"), "red");
-        f_sub_->setText(QStringLiteral("注册有效期已过，正在重新注册…"));
+        set_chip(f_status_, QCoreApplication::translate("calldesk", "注册已过期"), "red");
+        f_sub_->setText(QCoreApplication::translate("calldesk", "注册有效期已过，正在重新注册…"));
     } else {
-        set_chip(f_status_, QStringLiteral("未启用"), "gray");
-        f_sub_->setText(QStringLiteral("线路未启用，不发起注册"));
+        set_chip(f_status_, QCoreApplication::translate("calldesk", "未启用"), "gray");
+        f_sub_->setText(QCoreApplication::translate("calldesk", "线路未启用，不发起注册"));
     }
 
     if (is_default) {
-        btn_default_->setText(QStringLiteral("已设为默认外呼线路"));
+        btn_default_->setText(QCoreApplication::translate("calldesk", "已设为默认外呼线路"));
         btn_default_->setEnabled(false);
-        btn_default_->setToolTip(QStringLiteral("当前已是默认外呼线路"));
+        btn_default_->setToolTip(QCoreApplication::translate("calldesk", "当前已是默认外呼线路"));
     } else {
-        btn_default_->setText(QStringLiteral("设为默认外呼线路"));
+        btn_default_->setText(QCoreApplication::translate("calldesk", "设为默认外呼线路"));
         btn_default_->setEnabled(found && cur.enabled);
-        btn_default_->setToolTip(cur.enabled ? QStringLiteral("设为默认外呼线路")
-                                             : QStringLiteral("线路未启用，启用后才能设为默认"));
+        btn_default_->setToolTip(cur.enabled ? QCoreApplication::translate("calldesk", "设为默认外呼线路")
+                                             : QCoreApplication::translate("calldesk", "线路未启用，启用后才能设为默认"));
     }
     btn_test_->setEnabled(true);
     btn_delete_->setEnabled(!is_default);
-    btn_delete_->setToolTip(is_default ? QStringLiteral("默认外呼线路不可删除，请先将其他线路设为默认")
-                                       : QStringLiteral("删除当前线路"));
+    btn_delete_->setToolTip(is_default ? QCoreApplication::translate("calldesk", "默认外呼线路不可删除，请先将其他线路设为默认")
+                                       : QCoreApplication::translate("calldesk", "删除当前线路"));
     f_sub_->setToolTip(f_sub_->text());
 }
 

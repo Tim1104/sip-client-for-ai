@@ -5,6 +5,7 @@
 #include <algorithm>
 
 #include <QApplication>
+#include <QCoreApplication>
 #include <QCloseEvent>
 #include <QDesktopServices>
 #include <QFrame>
@@ -65,14 +66,14 @@ struct ViewMeta {
     const char* sub;
 };
 const ViewMeta kViews[] = {
-    {"dialer", "拨号工作台", "选择线路，发起人工外呼；接通后可由人工或 AI 接管"},
-    {"call", "通话中", "查看通话状态、控制媒体、转接与 AI 实时转写"},
-    {"history", "通话记录", "查询、筛选与导出历史通话，查看录音与转写详情"},
-    {"recordings", "录音与转写", "集中管理录音文件、转写全文与 AI 摘要"},
-    {"contacts", "联系人", "管理客户与同事；同事可设为 AI 转人工候选"},
-    {"accounts", "账号与线路", "配置多条 SIP 线路、注册状态与自动应答策略"},
-    {"ai", "AI 接入", "配置 AI 实时会话连接、自动接待与转人工策略"},
-    {"settings", "设置", "音频、录音、通知、邮件推送、遥测与诊断、软件更新"},
+    {"dialer", QT_TRANSLATE_NOOP("calldesk", "拨号工作台"), QT_TRANSLATE_NOOP("calldesk", "选择线路，发起人工外呼；接通后可由人工或 AI 接管")},
+    {"call", QT_TRANSLATE_NOOP("calldesk", "通话中"), QT_TRANSLATE_NOOP("calldesk", "查看通话状态、控制媒体、转接与 AI 实时转写")},
+    {"history", QT_TRANSLATE_NOOP("calldesk", "通话记录"), QT_TRANSLATE_NOOP("calldesk", "查询、筛选与导出历史通话，查看录音与转写详情")},
+    {"recordings", QT_TRANSLATE_NOOP("calldesk", "录音与转写"), QT_TRANSLATE_NOOP("calldesk", "集中管理录音文件、转写全文与 AI 摘要")},
+    {"contacts", QT_TRANSLATE_NOOP("calldesk", "联系人"), QT_TRANSLATE_NOOP("calldesk", "管理客户与同事；同事可设为 AI 转人工候选")},
+    {"accounts", QT_TRANSLATE_NOOP("calldesk", "账号与线路"), QT_TRANSLATE_NOOP("calldesk", "配置多条 SIP 线路、注册状态与自动应答策略")},
+    {"ai", QT_TRANSLATE_NOOP("calldesk", "AI 接入"), QT_TRANSLATE_NOOP("calldesk", "配置 AI 实时会话连接、自动接待与转人工策略")},
+    {"settings", QT_TRANSLATE_NOOP("calldesk", "设置"), QT_TRANSLATE_NOOP("calldesk", "音频、录音、通知、邮件推送、遥测与诊断、软件更新")},
 };
 const ViewMeta* meta_for(const QString& id) {
     for (const auto& m : kViews)
@@ -82,7 +83,7 @@ const ViewMeta* meta_for(const QString& id) {
 }  // namespace
 
 MainWindow::MainWindow(AppController* ctrl, QWidget* parent) : QMainWindow(parent), ctrl_(ctrl) {
-    setWindowTitle(QStringLiteral("CallDesk AI · AI 呼叫中心工作台"));
+    setWindowTitle(QCoreApplication::translate("calldesk", "CallDesk AI · AI 呼叫中心工作台"));
     resize(theme::kWindowBaseWidth, theme::kWindowBaseHeight);
     setMinimumSize(theme::kWindowMinWidth, theme::kWindowMinHeight);
 
@@ -166,7 +167,7 @@ QWidget* MainWindow::build_sidebar() {
     btxt->setSpacing(1);
     auto* bname = new QLabel(QStringLiteral("CallDesk"), brand);
     bname->setStyleSheet("color:#FFFFFF; font-size:16px; font-weight:700; background:transparent;");
-    auto* bsub = new QLabel(QStringLiteral("AI 呼叫中心工作台"), brand);
+    auto* bsub = new QLabel(QCoreApplication::translate("calldesk", "AI 呼叫中心工作台"), brand);
     bsub->setStyleSheet("color:#8FA2BA; font-size:10.5px; background:transparent;");
     btxt->addWidget(bname);
     btxt->addWidget(bsub);
@@ -193,16 +194,16 @@ QWidget* MainWindow::build_sidebar() {
         return b;
     };
 
-    add_group(QStringLiteral("工作台"));
-    add_nav("dialer", QStringLiteral("拨号工作台"));
-    nav_call_ = add_nav("call", QStringLiteral("通话中"));
-    add_nav("history", QStringLiteral("通话记录"));
-    add_nav("recordings", QStringLiteral("录音与转写"));
-    add_nav("contacts", QStringLiteral("联系人"));
-    add_group(QStringLiteral("管理"));
-    add_nav("accounts", QStringLiteral("账号与线路"));
-    nav_ai_ = add_nav("ai", QStringLiteral("AI 接入"));
-    add_nav("settings", QStringLiteral("设置"));
+    add_group(QCoreApplication::translate("calldesk", "工作台"));
+    add_nav("dialer", QCoreApplication::translate("calldesk", "拨号工作台"));
+    nav_call_ = add_nav("call", QCoreApplication::translate("calldesk", "通话中"));
+    add_nav("history", QCoreApplication::translate("calldesk", "通话记录"));
+    add_nav("recordings", QCoreApplication::translate("calldesk", "录音与转写"));
+    add_nav("contacts", QCoreApplication::translate("calldesk", "联系人"));
+    add_group(QCoreApplication::translate("calldesk", "管理"));
+    add_nav("accounts", QCoreApplication::translate("calldesk", "账号与线路"));
+    nav_ai_ = add_nav("ai", QCoreApplication::translate("calldesk", "AI 接入"));
+    add_nav("settings", QCoreApplication::translate("calldesk", "设置"));
     v->addStretch(1);
 
     // 底部坐席信息
@@ -210,21 +211,21 @@ QWidget* MainWindow::build_sidebar() {
     auto* mh = new QHBoxLayout(me);
     mh->setContentsMargins(6, 0, 4, 0);
     mh->setSpacing(8);
-    auto* av = new Avatar(QStringLiteral("林"), 30, me);
+    auto* av = new Avatar(QCoreApplication::translate("calldesk", "林"), 30, me);
     av->set_colors(QColor("#2B3D57"), QColor("#DDE7F4"));
     mh->addWidget(av);
     auto* mtxt = new QVBoxLayout();
     mtxt->setContentsMargins(0, 0, 0, 0);
     mtxt->setSpacing(0);
-    auto* mname = new QLabel(QStringLiteral("林晓雨"), me);
+    auto* mname = new QLabel(QCoreApplication::translate("calldesk", "林晓雨"), me);
     mname->setStyleSheet("color:#E6EEF9; font-size:12.5px; font-weight:600; background:transparent;");
-    auto* mrole = new QLabel(QStringLiteral("坐席 · 8001"), me);
+    auto* mrole = new QLabel(QCoreApplication::translate("calldesk", "坐席 · 8001"), me);
     mrole->setStyleSheet("color:#8FA2BA; font-size:10.5px; background:transparent;");
     mtxt->addWidget(mname);
     mtxt->addWidget(mrole);
     mh->addLayout(mtxt);
     mh->addStretch(1);
-    me_state_ = new QLabel(QStringLiteral("● 空闲"), me);
+    me_state_ = new QLabel(QCoreApplication::translate("calldesk", "● 空闲"), me);
     me_state_->setStyleSheet("color:#5EE39A; font-size:11px; font-weight:500; background:transparent;");
     mh->addWidget(me_state_);
     v->addWidget(me);
@@ -238,8 +239,8 @@ QWidget* MainWindow::build_sidebar() {
         connect(b, &QPushButton::clicked, this, [this, view]() { switch_view(view); });
         v->addWidget(b);
     };
-    add_link(QStringLiteral("偏好设置"), QStringLiteral("settings"));
-    add_link(QStringLiteral("线路管理"), QStringLiteral("accounts"));
+    add_link(QCoreApplication::translate("calldesk", "偏好设置"), QStringLiteral("settings"));
+    add_link(QCoreApplication::translate("calldesk", "线路管理"), QStringLiteral("accounts"));
     return side;
 }
 
@@ -255,7 +256,7 @@ QWidget* MainWindow::build_topbar() {
     auto* tv = new QVBoxLayout();
     tv->setContentsMargins(0, 0, 0, 0);
     tv->setSpacing(1);
-    page_title_ = new QLabel(QStringLiteral("拨号工作台"), bar);
+    page_title_ = new QLabel(QCoreApplication::translate("calldesk", "拨号工作台"), bar);
     page_title_->setStyleSheet("color:#16233A; font-size:18px; font-weight:700; background:transparent;");
     page_sub_ = new QLabel(QString(), bar);
     page_sub_->setStyleSheet("color:#7B8BA3; font-size:11.5px; background:transparent;");
@@ -268,7 +269,7 @@ QWidget* MainWindow::build_topbar() {
     line_pill_->setObjectName("pillBtn");
     line_pill_->setCursor(Qt::PointingHandCursor);
     line_pill_->setFocusPolicy(Qt::NoFocus);
-    line_pill_->setToolTip(QStringLiteral("当前默认外呼线路，点击管理线路"));
+    line_pill_->setToolTip(QCoreApplication::translate("calldesk", "当前默认外呼线路，点击管理线路"));
     connect(line_pill_, &QPushButton::clicked, this, [this]() { switch_view("accounts"); });
     h->addWidget(line_pill_);
 
@@ -277,7 +278,7 @@ QWidget* MainWindow::build_topbar() {
     ai_pill_->setProperty("ai", true);
     ai_pill_->setCursor(Qt::PointingHandCursor);
     ai_pill_->setFocusPolicy(Qt::NoFocus);
-    ai_pill_->setToolTip(QStringLiteral("AI 服务按需连接：来电应答时建立，挂断或转接后自动断开"));
+    ai_pill_->setToolTip(QCoreApplication::translate("calldesk", "AI 服务按需连接：来电应答时建立，挂断或转接后自动断开"));
     connect(ai_pill_, &QPushButton::clicked, this, [this]() { switch_view("ai"); });
     h->addWidget(ai_pill_);
     return bar;
@@ -333,8 +334,8 @@ void MainWindow::switch_view(const QString& view_id) {
         if (b->property("active").toBool() != active) set_prop(b, "active", active);
     }
     const ViewMeta* m = meta_for(view_id);
-    page_title_->setText(qs(m->title));
-    page_sub_->setText(qs(m->sub));
+    page_title_->setText(QCoreApplication::translate("calldesk", m->title));
+    page_sub_->setText(QCoreApplication::translate("calldesk", m->sub));
     if (incoming_ && incoming_->isVisible()) incoming_->raise();
     if (toast_ && toast_->isVisible()) toast_->raise();
     refresh_current_view();
@@ -373,16 +374,16 @@ void MainWindow::refresh_shell() {
     }
     if (has_acc) {
         const sip::RegRuntime rt = ctrl_->sip().registration(acc.id);
-        QString state = QStringLiteral("未注册");
-        if (rt.state == sip::RegState::Registered) state = QStringLiteral("已注册");
-        else if (rt.state == sip::RegState::Registering) state = QStringLiteral("注册中");
-        else if (rt.state == sip::RegState::Failed || rt.state == sip::RegState::Expired) state = QStringLiteral("注册失败");
-        else if (rt.state == sip::RegState::Disabled) state = QStringLiteral("未启用");
-        line_pill_->setText(QStringLiteral("● 线路 · %1").arg(qs(acc.name.empty() ? acc.username : acc.name)));
-        line_pill_->setToolTip(QStringLiteral("默认外呼线路：%1（%2）").arg(qs(acc.name), state));
+        QString state = QCoreApplication::translate("calldesk", "未注册");
+        if (rt.state == sip::RegState::Registered) state = QCoreApplication::translate("calldesk", "已注册");
+        else if (rt.state == sip::RegState::Registering) state = QCoreApplication::translate("calldesk", "注册中");
+        else if (rt.state == sip::RegState::Failed || rt.state == sip::RegState::Expired) state = QCoreApplication::translate("calldesk", "注册失败");
+        else if (rt.state == sip::RegState::Disabled) state = QCoreApplication::translate("calldesk", "未启用");
+        line_pill_->setText(QCoreApplication::translate("calldesk", "● 线路 · %1").arg(qs(acc.name.empty() ? acc.username : acc.name)));
+        line_pill_->setToolTip(QCoreApplication::translate("calldesk", "默认外呼线路：%1（%2）").arg(qs(acc.name), state));
     } else {
-        line_pill_->setText(QStringLiteral("● 线路 · 未配置"));
-        line_pill_->setToolTip(QStringLiteral("尚未配置任何线路"));
+        line_pill_->setText(QCoreApplication::translate("calldesk", "● 线路 · 未配置"));
+        line_pill_->setToolTip(QCoreApplication::translate("calldesk", "尚未配置任何线路"));
     }
 
     // AI pill
@@ -390,56 +391,56 @@ void MainWindow::refresh_shell() {
     bool ai_on = false;
     bool ai_configured = ctrl_->ai().config_valid(nullptr);
     if (ctrl_->ai_test_running()) {
-        ai_text = QStringLiteral("● AI 测试中…");
+        ai_text = QCoreApplication::translate("calldesk", "● AI 测试中…");
         ai_on = true;
     } else if (snap.active && snap.ai_active) {
-        ai_text = QStringLiteral("● AI 接管中 · 通话中");
+        ai_text = QCoreApplication::translate("calldesk", "● AI 接管中 · 通话中");
         ai_on = true;
     } else if (snap.active && snap.ws_connected) {
-        ai_text = QStringLiteral("● AI 转写中 · 人工接管");
+        ai_text = QCoreApplication::translate("calldesk", "● AI 转写中 · 人工接管");
         ai_on = true;
     } else if (snap.active) {
-        ai_text = QStringLiteral("● AI 未连接 · 人工通话中");
+        ai_text = QCoreApplication::translate("calldesk", "● AI 未连接 · 人工通话中");
     } else if (!ai_configured) {
-        ai_text = QStringLiteral("● AI 未配置 · 按需连接");
+        ai_text = QCoreApplication::translate("calldesk", "● AI 未配置 · 按需连接");
     } else {
-        ai_text = QStringLiteral("● AI 空闲 · 按需连接");
+        ai_text = QCoreApplication::translate("calldesk", "● AI 空闲 · 按需连接");
     }
     if (ai_pill_->text() != ai_text) ai_pill_->setText(ai_text);
     if (ai_pill_->property("ai").toBool() != ai_on) set_prop(ai_pill_, "ai", ai_on);
 
     // 坐席状态
     if (snap.active) {
-        me_state_->setText(QStringLiteral("● 通话中"));
+        me_state_->setText(QCoreApplication::translate("calldesk", "● 通话中"));
         me_state_->setStyleSheet("color:#FFC46B; font-size:11px; font-weight:500; background:transparent;");
     } else {
-        me_state_->setText(QStringLiteral("● 空闲"));
+        me_state_->setText(QCoreApplication::translate("calldesk", "● 空闲"));
         me_state_->setStyleSheet("color:#5EE39A; font-size:11px; font-weight:500; background:transparent;");
     }
 
     // 侧栏导航徽标
     if (nav_call_) {
-        const QString t = snap.active ? QStringLiteral("通话中  ●") : QStringLiteral("通话中");
+        const QString t = snap.active ? QCoreApplication::translate("calldesk", "通话中  ●") : QCoreApplication::translate("calldesk", "通话中");
         if (nav_call_->text() != t) nav_call_->setText(t);
         const bool live = snap.active;
         if (nav_call_->property("live").toBool() != live) set_prop(nav_call_, "live", live);
     }
     if (nav_ai_) {
-        QString suffix = QStringLiteral("按需");
+        QString suffix = QCoreApplication::translate("calldesk", "按需");
         bool live = false;
         if (ctrl_->ai_test_running()) {
-            suffix = QStringLiteral("测试中");
+            suffix = QCoreApplication::translate("calldesk", "测试中");
             live = true;
         } else if (snap.active && snap.ai_active) {
-            suffix = QStringLiteral("通话中");
+            suffix = QCoreApplication::translate("calldesk", "通话中");
             live = true;
         } else if (snap.active && snap.ws_connected) {
-            suffix = QStringLiteral("转写中");
+            suffix = QCoreApplication::translate("calldesk", "转写中");
             live = true;
         } else if (!ai_configured) {
-            suffix = QStringLiteral("未配置");
+            suffix = QCoreApplication::translate("calldesk", "未配置");
         }
-        const QString t = QStringLiteral("AI 接入  · %1").arg(suffix);
+        const QString t = QCoreApplication::translate("calldesk", "AI 接入  · %1").arg(suffix);
         if (nav_ai_->text() != t) nav_ai_->setText(t);
         if (nav_ai_->property("live").toBool() != live) set_prop(nav_ai_, "live", live);
     }
@@ -538,8 +539,8 @@ void MainWindow::closeEvent(QCloseEvent* e) {
     if (to_tray && !quit_confirmed_ && tray_ && QSystemTrayIcon::isSystemTrayAvailable()) {
         hide();
         e->ignore();
-        show_tray_message(QStringLiteral("CallDesk AI 仍在运行"),
-                          QStringLiteral("已最小化到系统托盘，点击托盘图标恢复窗口。"));
+        show_tray_message(QCoreApplication::translate("calldesk", "CallDesk AI 仍在运行"),
+                          QCoreApplication::translate("calldesk", "已最小化到系统托盘，点击托盘图标恢复窗口。"));
         return;
     }
     if (ctrl_) ctrl_->shutdown();
@@ -569,8 +570,8 @@ void MainWindow::setup_tray() {
     tray_->setToolTip(QStringLiteral("CallDesk AI"));
 
     auto* menu = new QMenu(this);
-    QAction* act_show = menu->addAction(QStringLiteral("显示主窗口"));
-    QAction* act_quit = menu->addAction(QStringLiteral("退出"));
+    QAction* act_show = menu->addAction(QCoreApplication::translate("calldesk", "显示主窗口"));
+    QAction* act_quit = menu->addAction(QCoreApplication::translate("calldesk", "退出"));
     tray_->setContextMenu(menu);
 
     connect(tray_, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason r) {
@@ -608,8 +609,8 @@ void MainWindow::on_changed() { dirty_ = true; }
 void MainWindow::on_transcript_ready(const std::string& call_record_id) {
     (void)call_record_id;
     if (!ctrl_ || !ctrl_->settings().get_bool("notify.transcript_done", true)) return;
-    show_tray_message(QStringLiteral("转写完成"),
-                      QStringLiteral("通话转写与 AI 摘要已生成，可前往「录音与转写」查看。"));
+    show_tray_message(QCoreApplication::translate("calldesk", "转写完成"),
+                      QCoreApplication::translate("calldesk", "通话转写与 AI 摘要已生成，可前往「录音与转写」查看。"));
 }
 
 void MainWindow::on_incoming(const CallSnapshot& snapshot) {
@@ -627,7 +628,7 @@ void MainWindow::on_incoming(const CallSnapshot& snapshot) {
     if (!isVisible() || !popup) {
         const QString who = snapshot.contact_name.empty() ? qs(format_dial_display(snapshot.number))
                                                           : qs(snapshot.contact_name);
-        show_tray_message(QStringLiteral("来电"), who);
+        show_tray_message(QCoreApplication::translate("calldesk", "来电"), who);
     }
 }
 
@@ -662,7 +663,7 @@ void MainWindow::dial_number(const QString& number, const QString& account_id) {
         }
     }
     if (acc.empty()) {
-        toast(QStringLiteral("没有可用的外呼线路，请先在「账号与线路」启用线路"), true);
+        toast(QCoreApplication::translate("calldesk", "没有可用的外呼线路，请先在「账号与线路」启用线路"), true);
         return;
     }
     std::string err;
@@ -684,7 +685,7 @@ void MainWindow::open_record_drawer(const QString& record_id) {
 
 void MainWindow::show_transfer_layer() {
     if (!ctrl_->calls().has_active_call()) {
-        toast(QStringLiteral("当前没有进行中的通话"), true);
+        toast(QCoreApplication::translate("calldesk", "当前没有进行中的通话"), true);
         return;
     }
     if (!transfer_) return;
@@ -695,7 +696,7 @@ void MainWindow::show_transfer_layer() {
 
 void MainWindow::show_about() {
     QMessageBox box(this);
-    box.setWindowTitle(QStringLiteral("关于 CallDesk AI"));
+    box.setWindowTitle(QCoreApplication::translate("calldesk", "关于 CallDesk AI"));
     box.setTextFormat(Qt::PlainText);
     box.setText(qs(about_notice_text()));
     box.setIcon(QMessageBox::Information);
@@ -705,7 +706,7 @@ void MainWindow::show_about() {
 void MainWindow::open_path(const QString& path) {
     if (path.isEmpty()) return;
     if (!QDesktopServices::openUrl(QUrl::fromLocalFile(path)))
-        toast(QStringLiteral("无法打开路径：%1").arg(path), true);
+        toast(QCoreApplication::translate("calldesk", "无法打开路径：%1").arg(path), true);
 }
 
 void MainWindow::refresh_all() {

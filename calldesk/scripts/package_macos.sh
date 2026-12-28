@@ -46,6 +46,12 @@ cp -R "$APP_SRC" "$OUT_APP"
 echo "== macdeployqt"
 "$MACDEPLOYQT" "$OUT_APP" -always-overwrite || true
 
+# 拷贝翻译资源（macdeployqt 不会自动处理 .qm）：运行时搜索 <bundle>/Contents/MacOS/translations 与 Resources/translations
+if [ -d "$APP_SRC/Contents/MacOS/translations" ]; then
+    mkdir -p "$OUT_APP/Contents/MacOS/translations"
+    cp -f "$APP_SRC"/Contents/MacOS/translations/*.qm "$OUT_APP/Contents/MacOS/translations/" 2>/dev/null || true
+fi
+
 # 清理：未用且依赖缺失的 SQL 驱动插件（只保留 qsqlite；应用不用 odbc/psql/mimer）
 rm -f "$OUT_APP/Contents/PlugIns/sqldrivers/libqsqlodbc.dylib" \
       "$OUT_APP/Contents/PlugIns/sqldrivers/libqsqlpsql.dylib" \

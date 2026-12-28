@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // 转接弹窗：盲转 / 咨询转、在线分机快速填入、AI 默认转人工目标提示、咨询态与完成/取消
+#include <QCoreApplication>
 #include <QComboBox>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -41,9 +42,9 @@ TransferLayer::TransferLayer(AppController* ctrl, UiHost* host, QWidget* parent)
     auto* head = new QWidget(cardw);
     auto* hh = new QHBoxLayout(head);
     hh->setContentsMargins(20, 16, 14, 8);
-    hh->addWidget(label(QStringLiteral("转接通话"), 16, 700, "#16233A", head));
+    hh->addWidget(label(QCoreApplication::translate("calldesk", "转接通话"), 16, 700, "#16233A", head));
     hh->addStretch(1);
-    auto* close_btn = icon_btn(QStringLiteral("✕"), QStringLiteral("关闭"), head);
+    auto* close_btn = icon_btn(QStringLiteral("✕"), QCoreApplication::translate("calldesk", "关闭"), head);
     close_btn->setFocusPolicy(Qt::NoFocus);
     hh->addWidget(close_btn);
     cv->addWidget(head);
@@ -59,8 +60,8 @@ TransferLayer::TransferLayer(AppController* ctrl, UiHost* host, QWidget* parent)
     auto* sh = new QHBoxLayout(segw);
     sh->setContentsMargins(3, 3, 3, 3);
     sh->setSpacing(3);
-    seg_blind_ = btn(QStringLiteral("盲转"), "seg", segw);
-    seg_consult_ = btn(QStringLiteral("咨询转"), "seg", segw);
+    seg_blind_ = btn(QCoreApplication::translate("calldesk", "盲转"), "seg", segw);
+    seg_consult_ = btn(QCoreApplication::translate("calldesk", "咨询转"), "seg", segw);
     seg_blind_->setCheckable(true);
     seg_consult_->setCheckable(true);
     seg_blind_->setAutoExclusive(true);
@@ -73,12 +74,12 @@ TransferLayer::TransferLayer(AppController* ctrl, UiHost* host, QWidget* parent)
     sh->addWidget(seg_consult_);
     bv->addWidget(segw, 0, Qt::AlignLeft);
 
-    bv->addWidget(label(QStringLiteral("转接对象（分机号或手机号）"), 11.5, 500, "#5A6B83", body));
+    bv->addWidget(label(QCoreApplication::translate("calldesk", "转接对象（分机号或手机号）"), 11.5, 500, "#5A6B83", body));
     input_ = new QLineEdit(body);
-    input_->setPlaceholderText(QStringLiteral("输入分机号 / 手机号"));
+    input_->setPlaceholderText(QCoreApplication::translate("calldesk", "输入分机号 / 手机号"));
     bv->addWidget(input_);
 
-    bv->addWidget(label(QStringLiteral("在线分机 · 点击快速填入"), 11, 400, "#8B99AD", body));
+    bv->addWidget(label(QCoreApplication::translate("calldesk", "在线分机 · 点击快速填入"), 11, 400, "#8B99AD", body));
     agents_box_ = new QWidget(body);
     auto* al = new QVBoxLayout(agents_box_);
     al->setContentsMargins(0, 0, 0, 0);
@@ -99,8 +100,8 @@ TransferLayer::TransferLayer(AppController* ctrl, UiHost* host, QWidget* parent)
     cbv->addWidget(consult_status_);
     auto* cbh = new QHBoxLayout();
     cbh->setSpacing(8);
-    consult_complete_ = btn(QStringLiteral("完成转接"), "primary", consult_box_);
-    consult_cancel_ = btn(QStringLiteral("取消咨询"), "ghost", consult_box_);
+    consult_complete_ = btn(QCoreApplication::translate("calldesk", "完成转接"), "primary", consult_box_);
+    consult_cancel_ = btn(QCoreApplication::translate("calldesk", "取消咨询"), "ghost", consult_box_);
     consult_complete_->setFixedHeight(32);
     consult_cancel_->setFixedHeight(32);
     consult_complete_->setFocusPolicy(Qt::NoFocus);
@@ -124,8 +125,8 @@ TransferLayer::TransferLayer(AppController* ctrl, UiHost* host, QWidget* parent)
     fh->setContentsMargins(20, 4, 20, 18);
     fh->setSpacing(8);
     fh->addStretch(1);
-    auto* cancel = btn(QStringLiteral("取消"), "ghost", foot);
-    confirm_btn_ = btn(QStringLiteral("确认转接"), "primary", foot);
+    auto* cancel = btn(QCoreApplication::translate("calldesk", "取消"), "ghost", foot);
+    confirm_btn_ = btn(QCoreApplication::translate("calldesk", "确认转接"), "primary", foot);
     cancel->setFixedHeight(36);
     confirm_btn_->setFixedHeight(36);
     cancel->setFocusPolicy(Qt::NoFocus);
@@ -148,7 +149,7 @@ TransferLayer::TransferLayer(AppController* ctrl, UiHost* host, QWidget* parent)
             consult_open_ = false;
             hide();
         } else {
-            error_->setText(qs(err.empty() ? "完成转接失败" : err));
+            error_->setText(qs(err.empty() ? QCoreApplication::translate("calldesk", "完成转接失败").toStdString() : err));
             error_->show();
         }
     });
@@ -158,7 +159,7 @@ TransferLayer::TransferLayer(AppController* ctrl, UiHost* host, QWidget* parent)
         consult_open_ = false;
         consult_box_->hide();
         confirm_btn_->show();
-        confirm_btn_->setText(QStringLiteral("呼叫并咨询"));
+        confirm_btn_->setText(QCoreApplication::translate("calldesk", "呼叫并咨询"));
         error_->hide();
     });
     hide();
@@ -182,11 +183,11 @@ void TransferLayer::set_blind(bool blind) {
     if (blind) {
         consult_box_->hide();
         confirm_btn_->show();
-        confirm_btn_->setText(QStringLiteral("确认转接"));
+        confirm_btn_->setText(QCoreApplication::translate("calldesk", "确认转接"));
     } else {
         consult_box_->setVisible(consult_open_);
         confirm_btn_->setVisible(!consult_open_);
-        confirm_btn_->setText(QStringLiteral("呼叫并咨询"));
+        confirm_btn_->setText(QCoreApplication::translate("calldesk", "呼叫并咨询"));
     }
 }
 
@@ -228,7 +229,7 @@ void TransferLayer::rebuild_agents() {
         tv->addWidget(sl);
         rl->addLayout(tv, 1);
         if (is_default) {
-            auto* flag = chip(QStringLiteral("AI 默认"), "purple", row);
+            auto* flag = chip(QCoreApplication::translate("calldesk", "AI 默认"), "purple", row);
             flag->setAttribute(Qt::WA_TransparentForMouseEvents, true);
             rl->addWidget(flag);
         }
@@ -249,9 +250,9 @@ void TransferLayer::rebuild_agents() {
     for (const auto& t : targets) {
         const bool is_default = t.ext == default_target;
         if (is_default) default_name = qs(t.name);
-        add_row(t.ext, t.name, t.builtin_queue ? QStringLiteral("技能组队列 · 空闲 · 可接转接")
-                                               : QStringLiteral("空闲 · 可接转接"),
-                QStringLiteral("空闲"), "green", is_default);
+        add_row(t.ext, t.name, t.builtin_queue ? QCoreApplication::translate("calldesk", "技能组队列 · 空闲 · 可接转接")
+                                               : QCoreApplication::translate("calldesk", "空闲 · 可接转接"),
+                QCoreApplication::translate("calldesk", "空闲"), "green", is_default);
         shown.push_back(t.ext);
     }
     // 其余同事分机（未开通 AI 转人工的也列出，便于人工转接）
@@ -265,11 +266,11 @@ void TransferLayer::rebuild_agents() {
             if (e == c.ext) already = true;
         if (already) continue;
         shown.push_back(c.ext);
-        add_row(c.ext, c.name, c.ai_handover ? QStringLiteral("空闲 · 可接转接") : QStringLiteral("空闲 · 未开通 AI 转人工"),
-                QStringLiteral("空闲"), "green", false);
+        add_row(c.ext, c.name, c.ai_handover ? QCoreApplication::translate("calldesk", "空闲 · 可接转接") : QCoreApplication::translate("calldesk", "空闲 · 未开通 AI 转人工"),
+                QCoreApplication::translate("calldesk", "空闲"), "green", false);
     }
-    if (default_name.isEmpty()) default_name = QStringLiteral("客服二组");
-    hint_->setText(QStringLiteral("AI 转人工默认目标：%1 · %2（可在「AI 接入 → 自动策略」修改）")
+    if (default_name.isEmpty()) default_name = QCoreApplication::translate("calldesk", "客服二组");
+    hint_->setText(QCoreApplication::translate("calldesk", "AI 转人工默认目标：%1 · %2（可在「AI 接入 → 自动策略」修改）")
                        .arg(qs(default_target), default_name));
 }
 
@@ -293,25 +294,25 @@ void TransferLayer::confirm() {
     error_->hide();
     const std::string target = sanitize_dial_input(ss(input_->text().trimmed()));
     if (target.empty()) {
-        error_->setText(QStringLiteral("请输入转接对象的分机号或手机号"));
+        error_->setText(QCoreApplication::translate("calldesk", "请输入转接对象的分机号或手机号"));
         error_->show();
         return;
     }
     if (!is_valid_dial_number(target)) {
-        error_->setText(QStringLiteral("转接号码格式不正确"));
+        error_->setText(QCoreApplication::translate("calldesk", "转接号码格式不正确"));
         error_->show();
         return;
     }
     const CallSnapshot snap = ctrl_->calls().snapshot();
     if (!snap.active) {
-        error_->setText(QStringLiteral("当前没有进行中的通话"));
+        error_->setText(QCoreApplication::translate("calldesk", "当前没有进行中的通话"));
         error_->show();
         return;
     }
     sip::Account self_acc;
     if (ctrl_->accounts().get(snap.account_id, self_acc) && !self_acc.username.empty() &&
         target == self_acc.username) {
-        error_->setText(QStringLiteral("不能转接给自己的分机"));
+        error_->setText(QCoreApplication::translate("calldesk", "不能转接给自己的分机"));
         error_->show();
         return;
     }
@@ -320,7 +321,7 @@ void TransferLayer::confirm() {
         if (ctrl_->blind_transfer(target, &err)) {
             hide();
         } else {
-            error_->setText(qs(err.empty() ? "转接失败，通话已恢复" : err));
+            error_->setText(qs(err.empty() ? QCoreApplication::translate("calldesk", "转接失败，通话已恢复").toStdString() : err));
             error_->show();
         }
     } else {
@@ -328,12 +329,12 @@ void TransferLayer::confirm() {
         if (ctrl_->start_attended_transfer(target, &err)) {
             consult_open_ = true;
             consult_box_->show();
-            consult_status_->setText(QStringLiteral("正在呼叫 %1…").arg(qs(target)));
+            consult_status_->setText(QCoreApplication::translate("calldesk", "正在呼叫 %1…").arg(qs(target)));
             consult_complete_->setEnabled(false);
             confirm_btn_->hide();
             if (layout()) layout()->activate();
         } else {
-            error_->setText(qs(err.empty() ? "咨询呼叫失败" : err));
+            error_->setText(qs(err.empty() ? QCoreApplication::translate("calldesk", "咨询呼叫失败").toStdString() : err));
             error_->show();
         }
     }
@@ -354,7 +355,7 @@ void TransferLayer::refresh() {
         consult_open_ = false;
         consult_box_->hide();
         confirm_btn_->show();
-        confirm_btn_->setText(QStringLiteral("呼叫并咨询"));
+        confirm_btn_->setText(QCoreApplication::translate("calldesk", "呼叫并咨询"));
         return;
     }
     QString st;
@@ -362,15 +363,15 @@ void TransferLayer::refresh() {
     switch (snap.consult_state) {
         case sip::CallState::Dialing:
         case sip::CallState::Ringing:
-            st = QStringLiteral("咨询呼叫中 · 正在呼叫 %1…").arg(tgt);
+            st = QCoreApplication::translate("calldesk", "咨询呼叫中 · 正在呼叫 %1…").arg(tgt);
             break;
         case sip::CallState::Connected:
         case sip::CallState::Held:
-            st = QStringLiteral("咨询通话已接通 · 与 %1 通话中，可点击「完成转接」").arg(tgt);
+            st = QCoreApplication::translate("calldesk", "咨询通话已接通 · 与 %1 通话中，可点击「完成转接」").arg(tgt);
             connected = true;
             break;
         default:
-            st = QStringLiteral("咨询状态更新中…");
+            st = QCoreApplication::translate("calldesk", "咨询状态更新中…");
             break;
     }
     consult_status_->setText(st);

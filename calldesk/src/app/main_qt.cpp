@@ -17,6 +17,7 @@
 #include <QScrollBar>
 #include <QThread>
 #include <QTimer>
+#include <QTranslator>
 #include <QVariant>
 
 #include <cmath>
@@ -622,6 +623,30 @@ int main(int argc, char** argv) {
         }
         ctrl.shutdown();
         return rc;
+    }
+
+    // 加载界面语言（general.language：zh-CN / en）。翻译资源随安装包部署到 <exe>/translations。
+    // 未找到对应 .qm 时保持源码文案（中文）不变，不报错。
+    {
+        const std::string lang = ctrl.settings().get_string("general.language", "zh-CN");
+        QStringList names;
+        if (lang == "en" || lang == "en-US") {
+            names << QStringLiteral("calldesk_en");
+        }
+        for (const QString& n : names) {
+            QStringList search;
+            search << QCoreApplication::applicationDirPath() + QStringLiteral("/translations/") + n
+                   << QCoreApplication::applicationDirPath() + QStringLiteral("/../Resources/translations/") + n
+                   << QStringLiteral(":/translations/") + n;
+            for (const QString& base : search) {
+                auto* t = new QTranslator(&app);
+                if (t->load(base)) {
+                    app.installTranslator(t);
+                    break;
+                }
+                delete t;
+            }
+        }
     }
 
     app.setStyleSheet(calldesk::ui::app_stylesheet());

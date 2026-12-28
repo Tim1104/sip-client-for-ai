@@ -3,6 +3,7 @@
 // 日志与诊断（含实时控制台、诊断包导出）/ 软件更新
 #include <QAbstractButton>
 #include <QComboBox>
+#include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -111,20 +112,20 @@ QWidget* form_field(const QString& title, QWidget* input, const QString& hint, Q
 }
 
 QString human_interval(int sec) {
-    if (sec >= 60 && sec % 60 == 0) return QStringLiteral("%1 分钟").arg(sec / 60);
-    return QStringLiteral("%1 秒").arg(sec);
+    if (sec >= 60 && sec % 60 == 0) return QCoreApplication::translate("calldesk", "%1 分钟").arg(sec / 60);
+    return QCoreApplication::translate("calldesk", "%1 秒").arg(sec);
 }
 
 QString upd_err_text(const std::string& code) {
-    if (code == "network") return QStringLiteral("网络不可达");
-    if (code == "timeout") return QStringLiteral("请求超时");
-    if (code == "unauthorized") return QStringLiteral("节点未授权（Token 无效）");
-    if (code == "bad-request") return QStringLiteral("请求参数错误");
-    if (code == "server-refused") return QStringLiteral("服务端拒绝");
-    if (code == "rate-limited") return QStringLiteral("请求过于频繁");
-    if (code == "http-5xx") return QStringLiteral("服务端异常");
-    if (code == "task-expired") return QStringLiteral("任务已过期");
-    if (code == "duplicate-task") return QStringLiteral("重复任务");
+    if (code == "network") return QCoreApplication::translate("calldesk", "网络不可达");
+    if (code == "timeout") return QCoreApplication::translate("calldesk", "请求超时");
+    if (code == "unauthorized") return QCoreApplication::translate("calldesk", "节点未授权（Token 无效）");
+    if (code == "bad-request") return QCoreApplication::translate("calldesk", "请求参数错误");
+    if (code == "server-refused") return QCoreApplication::translate("calldesk", "服务端拒绝");
+    if (code == "rate-limited") return QCoreApplication::translate("calldesk", "请求过于频繁");
+    if (code == "http-5xx") return QCoreApplication::translate("calldesk", "服务端异常");
+    if (code == "task-expired") return QCoreApplication::translate("calldesk", "任务已过期");
+    if (code == "duplicate-task") return QCoreApplication::translate("calldesk", "重复任务");
     return qs(code);
 }
 
@@ -161,9 +162,9 @@ SettingsView::SettingsView(AppController* ctrl, UiHost* host, QWidget* parent)
     build_upd_card(content, root);
 
     // 底部安全提示
-    auto* foot = label(QStringLiteral(
-        "账号凭证、遥测 Token 与邮箱授权码保存在系统钥匙串（macOS Keychain / Windows DPAPI / Linux Secret Service）；"
-        "录音、转写、诊断日志与 SIP 抓包文件默认仅存储在本机；诊断日志默认保留 7 天。"),
+    auto* foot = label(
+        QCoreApplication::translate("calldesk", "账号凭证、遥测 Token 与邮箱授权码保存在系统钥匙串（macOS Keychain / Windows DPAPI / Linux Secret Service）；"
+           "录音、转写、诊断日志与 SIP 抓包文件默认仅存储在本机；诊断日志默认保留 7 天。"),
         11, 400, "#8B99AD", content);
     foot->setWordWrap(true);
     root->addWidget(foot);
@@ -182,9 +183,9 @@ void SettingsView::build_audio_card(QWidget* parent, QGridLayout* grid, int col,
     v->setSpacing(0);
     auto* head = new QHBoxLayout();
     head->setSpacing(8);
-    head->addWidget(card_title(QStringLiteral("音频设备"), c));
+    head->addWidget(card_title(QCoreApplication::translate("calldesk", "音频设备"), c));
     head->addStretch(1);
-    auto* test_btn = btn(QStringLiteral("测试设备"), "link", c);
+    auto* test_btn = btn(QCoreApplication::translate("calldesk", "测试设备"), "link", c);
     test_btn->setFocusPolicy(Qt::NoFocus);
     head->addWidget(test_btn);
     v->addLayout(head);
@@ -193,28 +194,28 @@ void SettingsView::build_audio_card(QWidget* parent, QGridLayout* grid, int col,
     speaker_ = mini_combo(c);
     btn_audio_test_ = test_btn;
     ringtone_ = mini_combo(c);
-    ringtone_->addItem(QStringLiteral("经典电话铃"), QStringLiteral("classic"));
-    ringtone_->addItem(QStringLiteral("轻柔提示音"), QStringLiteral("soft"));
-    ringtone_->addItem(QStringLiteral("静音（仅弹窗）"), QStringLiteral("silent"));
+    ringtone_->addItem(QCoreApplication::translate("calldesk", "经典电话铃"), QStringLiteral("classic"));
+    ringtone_->addItem(QCoreApplication::translate("calldesk", "轻柔提示音"), QStringLiteral("soft"));
+    ringtone_->addItem(QCoreApplication::translate("calldesk", "静音（仅弹窗）"), QStringLiteral("silent"));
     volume_ = new QSlider(Qt::Horizontal, c);
     volume_->setRange(0, 100);
     volume_->setValue(72);
     volume_->setFixedWidth(150);
-    volume_label_ = label(QStringLiteral("当前 72%"), 11, 400, "#8B99AD");
+    volume_label_ = label(QCoreApplication::translate("calldesk", "当前 72%"), 11, 400, "#8B99AD");
     aec_ = new Switch(c);
     ai_ns_ = new Switch(c);
 
-    v->addWidget(set_field_lbl(QStringLiteral("麦克风"), label(QStringLiteral("输入设备 · 用于通话上行与 AI 收音"), 11, 400, "#8B99AD"), mic_, c));
+    v->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "麦克风"), label(QCoreApplication::translate("calldesk", "输入设备 · 用于通话上行与 AI 收音"), 11, 400, "#8B99AD"), mic_, c));
     v->addWidget(vsep(c));
-    v->addWidget(set_field_lbl(QStringLiteral("扬声器"), label(QStringLiteral("输出设备 · 用于通话下行与铃音"), 11, 400, "#8B99AD"), speaker_, c));
+    v->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "扬声器"), label(QCoreApplication::translate("calldesk", "输出设备 · 用于通话下行与铃音"), 11, 400, "#8B99AD"), speaker_, c));
     v->addWidget(vsep(c));
-    v->addWidget(set_field_lbl(QStringLiteral("来电铃声"), label(QStringLiteral("试听可点击右侧播放"), 11, 400, "#8B99AD"), ringtone_, c));
+    v->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "来电铃声"), label(QCoreApplication::translate("calldesk", "试听可点击右侧播放"), 11, 400, "#8B99AD"), ringtone_, c));
     v->addWidget(vsep(c));
-    v->addWidget(set_field_lbl(QStringLiteral("扬声器音量"), volume_label_, volume_, c));
+    v->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "扬声器音量"), volume_label_, volume_, c));
     v->addWidget(vsep(c));
-    v->addWidget(set_field_lbl(QStringLiteral("回声消除（AEC）"), label(QStringLiteral("免提 / 外放场景建议开启"), 11, 400, "#8B99AD"), aec_, c));
+    v->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "回声消除（AEC）"), label(QCoreApplication::translate("calldesk", "免提 / 外放场景建议开启"), 11, 400, "#8B99AD"), aec_, c));
     v->addWidget(vsep(c));
-    v->addWidget(set_field_lbl(QStringLiteral("AI 降噪"), label(QStringLiteral("抑制键盘、环境与风扇噪声"), 11, 400, "#8B99AD"), ai_ns_, c));
+    v->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "AI 降噪"), label(QCoreApplication::translate("calldesk", "抑制键盘、环境与风扇噪声"), 11, 400, "#8B99AD"), ai_ns_, c));
 
     grid->addWidget(c, row, col);
 
@@ -230,7 +231,7 @@ void SettingsView::build_audio_card(QWidget* parent, QGridLayout* grid, int col,
         save_setting("audio.ringtone", Json(ss(ringtone_->currentData().toString())), "audio");
     });
     connect(volume_, &QSlider::valueChanged, this, [this](int val) {
-        if (volume_label_) volume_label_->setText(QStringLiteral("当前 %1%").arg(val));
+        if (volume_label_) volume_label_->setText(QCoreApplication::translate("calldesk", "当前 %1%").arg(val));
         save_setting("audio.volume", Json(val), "audio");
     });
     connect(aec_, &QAbstractButton::toggled, this, [this](bool on) {
@@ -251,44 +252,44 @@ void SettingsView::build_recording_card(QWidget* parent, QGridLayout* grid, int 
     v->setSpacing(0);
     auto* head = new QHBoxLayout();
     head->setSpacing(8);
-    head->addWidget(card_title(QStringLiteral("录音与转写留存"), c));
+    head->addWidget(card_title(QCoreApplication::translate("calldesk", "录音与转写留存"), c));
     head->addStretch(1);
-    head->addWidget(chip(QStringLiteral("合规模块"), "blue", c));
+    head->addWidget(chip(QCoreApplication::translate("calldesk", "合规模块"), "blue", c));
     v->addLayout(head);
 
     rec_auto_ = new Switch(c);
     rec_format_ = mini_combo(c);
-    rec_format_->addItem(QStringLiteral("WAV · 16bit（推荐）"), QStringLiteral("wav16"));
+    rec_format_->addItem(QCoreApplication::translate("calldesk", "WAV · 16bit（推荐）"), QStringLiteral("wav16"));
     rec_format_->addItem(QStringLiteral("MP3 · 64kbps"), QStringLiteral("mp3"));
     rec_dir_ = new QLineEdit(c);
     rec_dir_->setReadOnly(true);
     rec_dir_->setFixedWidth(190);
     rec_dir_->setProperty("mono", "true");
     rec_retention_ = mini_combo(c);
-    rec_retention_->addItem(QStringLiteral("90 天"), 90);
-    rec_retention_->addItem(QStringLiteral("180 天"), 180);
-    rec_retention_->addItem(QStringLiteral("365 天"), 365);
-    rec_retention_->addItem(QStringLiteral("永久保留"), 0);
+    rec_retention_->addItem(QCoreApplication::translate("calldesk", "90 天"), 90);
+    rec_retention_->addItem(QCoreApplication::translate("calldesk", "180 天"), 180);
+    rec_retention_->addItem(QCoreApplication::translate("calldesk", "365 天"), 365);
+    rec_retention_->addItem(QCoreApplication::translate("calldesk", "永久保留"), 0);
     rec_clean_ = new Switch(c);
     rec_mask_ = new Switch(c);
 
-    v->addWidget(set_field_lbl(QStringLiteral("自动录音"), label(QStringLiteral("接通后自动开始录音（内线通话除外）"), 11, 400, "#8B99AD"), rec_auto_, c));
+    v->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "自动录音"), label(QCoreApplication::translate("calldesk", "接通后自动开始录音（内线通话除外）"), 11, 400, "#8B99AD"), rec_auto_, c));
     v->addWidget(vsep(c));
-    v->addWidget(set_field_lbl(QStringLiteral("录音格式"), label(QStringLiteral("WAV 无损，便于二次分析"), 11, 400, "#8B99AD"), rec_format_, c));
+    v->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "录音格式"), label(QCoreApplication::translate("calldesk", "WAV 无损，便于二次分析"), 11, 400, "#8B99AD"), rec_format_, c));
     v->addWidget(vsep(c));
-    v->addWidget(set_field_lbl(QStringLiteral("存储位置"), label(QStringLiteral("默认保存在本机用户目录"), 11, 400, "#8B99AD"), rec_dir_, c));
+    v->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "存储位置"), label(QCoreApplication::translate("calldesk", "默认保存在本机用户目录"), 11, 400, "#8B99AD"), rec_dir_, c));
     v->addWidget(vsep(c));
-    v->addWidget(set_field_lbl(QStringLiteral("转写留存天数"), label(QStringLiteral("到期后自动清理转写文本与音频"), 11, 400, "#8B99AD"), rec_retention_, c));
+    v->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "转写留存天数"), label(QCoreApplication::translate("calldesk", "到期后自动清理转写文本与音频"), 11, 400, "#8B99AD"), rec_retention_, c));
     v->addWidget(vsep(c));
-    v->addWidget(set_field_lbl(QStringLiteral("到期自动清理"), label(QStringLiteral("每天 03:00 执行；可在回收站恢复 7 天"), 11, 400, "#8B99AD"), rec_clean_, c));
+    v->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "到期自动清理"), label(QCoreApplication::translate("calldesk", "每天 03:00 执行；可在回收站恢复 7 天"), 11, 400, "#8B99AD"), rec_clean_, c));
     v->addWidget(vsep(c));
-    v->addWidget(set_field_lbl(QStringLiteral("敏感信息脱敏"), label(QStringLiteral("转写文本中的身份证号、银行卡号自动掩码"), 11, 400, "#8B99AD"), rec_mask_, c));
+    v->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "敏感信息脱敏"), label(QCoreApplication::translate("calldesk", "转写文本中的身份证号、银行卡号自动掩码"), 11, 400, "#8B99AD"), rec_mask_, c));
 
     grid->addWidget(c, row, col);
 
     connect(rec_auto_, &QAbstractButton::toggled, this, [this](bool on) {
         save_setting("recording.auto", Json(on), "recording");
-        host_->toast(on ? QStringLiteral("已开启自动录音") : QStringLiteral("已关闭自动录音"));
+        host_->toast(on ? QCoreApplication::translate("calldesk", "已开启自动录音") : QCoreApplication::translate("calldesk", "已关闭自动录音"));
     });
     connect(rec_format_, &QComboBox::currentIndexChanged, this, [this](int) {
         save_setting("recording.format", Json(ss(rec_format_->currentData().toString())), "recording");
@@ -296,15 +297,15 @@ void SettingsView::build_recording_card(QWidget* parent, QGridLayout* grid, int 
     connect(rec_retention_, &QComboBox::currentIndexChanged, this, [this](int) {
         save_setting("recording.retention_days", Json(rec_retention_->currentData().toInt()), "recording");
         const int days = rec_retention_->currentData().toInt();
-        host_->toast(days <= 0 ? QStringLiteral("录音与转写将永久保留，不自动清理")
-                               : QStringLiteral("转写与录音留存天数已调整为 %1 天").arg(days));
+        host_->toast(days <= 0 ? QCoreApplication::translate("calldesk", "录音与转写将永久保留，不自动清理")
+                               : QCoreApplication::translate("calldesk", "转写与录音留存天数已调整为 %1 天").arg(days));
     });
     connect(rec_clean_, &QAbstractButton::toggled, this, [this](bool on) {
         save_setting("recording.auto_clean", Json(on), "recording");
     });
     connect(rec_mask_, &QAbstractButton::toggled, this, [this](bool on) {
         save_setting("recording.mask_sensitive", Json(on), "recording");
-        host_->toast(on ? QStringLiteral("已开启敏感信息脱敏") : QStringLiteral("已关闭敏感信息脱敏"));
+        host_->toast(on ? QCoreApplication::translate("calldesk", "已开启敏感信息脱敏") : QCoreApplication::translate("calldesk", "已关闭敏感信息脱敏"));
     });
 }
 
@@ -316,22 +317,22 @@ void SettingsView::build_notify_card(QWidget* parent, QGridLayout* grid, int col
     auto* v = new QVBoxLayout(c);
     v->setContentsMargins(18, 15, 18, 12);
     v->setSpacing(0);
-    v->addWidget(card_title(QStringLiteral("弹窗与通知"), c));
+    v->addWidget(card_title(QCoreApplication::translate("calldesk", "弹窗与通知"), c));
 
     notify_popup_ = new Switch(c);
     notify_transcript_ = new Switch(c);
     notify_missed_ = new Switch(c);
 
-    v->addWidget(set_field_lbl(QStringLiteral("来电弹屏"),
-                               label(QStringLiteral("来电时弹出客户信息与「AI 接听 / 人工接听」选择"), 11, 400, "#8B99AD"),
+    v->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "来电弹屏"),
+                               label(QCoreApplication::translate("calldesk", "来电时弹出客户信息与「AI 接听 / 人工接听」选择"), 11, 400, "#8B99AD"),
                                notify_popup_, c));
     v->addWidget(vsep(c));
-    v->addWidget(set_field_lbl(QStringLiteral("转写完成通知"),
-                               label(QStringLiteral("录音转写完成后弹出桌面通知，可一键查看摘要"), 11, 400, "#8B99AD"),
+    v->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "转写完成通知"),
+                               label(QCoreApplication::translate("calldesk", "录音转写完成后弹出桌面通知，可一键查看摘要"), 11, 400, "#8B99AD"),
                                notify_transcript_, c));
     v->addWidget(vsep(c));
-    v->addWidget(set_field_lbl(QStringLiteral("未接来电提醒"),
-                               label(QStringLiteral("托盘图标显示红点并播放提示音"), 11, 400, "#8B99AD"),
+    v->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "未接来电提醒"),
+                               label(QCoreApplication::translate("calldesk", "托盘图标显示红点并播放提示音"), 11, 400, "#8B99AD"),
                                notify_missed_, c));
     v->addStretch(1);
 
@@ -345,7 +346,7 @@ void SettingsView::build_notify_card(QWidget* parent, QGridLayout* grid, int col
     });
     connect(notify_missed_, &QAbstractButton::toggled, this, [this](bool on) {
         save_setting("notify.missed_reminder", Json(on), "notify");
-        host_->toast(on ? QStringLiteral("已开启未接来电提醒") : QStringLiteral("已关闭未接来电提醒"));
+        host_->toast(on ? QCoreApplication::translate("calldesk", "已开启未接来电提醒") : QCoreApplication::translate("calldesk", "已关闭未接来电提醒"));
     });
 }
 
@@ -357,7 +358,7 @@ void SettingsView::build_general_card(QWidget* parent, QGridLayout* grid, int co
     auto* v = new QVBoxLayout(c);
     v->setContentsMargins(18, 15, 18, 12);
     v->setSpacing(0);
-    v->addWidget(card_title(QStringLiteral("常规与快捷键"), c));
+    v->addWidget(card_title(QCoreApplication::translate("calldesk", "常规与快捷键"), c));
 
     gen_launch_ = new Switch(c);
     gen_tray_ = new Switch(c);
@@ -365,32 +366,32 @@ void SettingsView::build_general_card(QWidget* parent, QGridLayout* grid, int co
     gen_hotkey_->addItem(QStringLiteral("F8"), QStringLiteral("F8"));
     gen_hotkey_->addItem(QStringLiteral("Ctrl + Shift + A"), QStringLiteral("Ctrl+Shift+A"));
     gen_hotkey_->addItem(QStringLiteral("Alt + A"), QStringLiteral("Alt+A"));
-    gen_hotkey_->addItem(QStringLiteral("不使用快捷键"), QStringLiteral("none"));
+    gen_hotkey_->addItem(QCoreApplication::translate("calldesk", "不使用快捷键"), QStringLiteral("none"));
     gen_lang_ = mini_combo(c);
-    gen_lang_->addItem(QStringLiteral("简体中文"), QStringLiteral("zh-CN"));
+    gen_lang_->addItem(QCoreApplication::translate("calldesk", "简体中文"), QStringLiteral("zh-CN"));
     gen_lang_->addItem(QStringLiteral("English"), QStringLiteral("en"));
     gen_appearance_ = mini_combo(c);
-    gen_appearance_->addItem(QStringLiteral("跟随系统"), QStringLiteral("system"));
-    gen_appearance_->addItem(QStringLiteral("浅色"), QStringLiteral("light"));
-    gen_appearance_->addItem(QStringLiteral("深色"), QStringLiteral("dark"));
+    gen_appearance_->addItem(QCoreApplication::translate("calldesk", "跟随系统"), QStringLiteral("system"));
+    gen_appearance_->addItem(QCoreApplication::translate("calldesk", "浅色"), QStringLiteral("light"));
+    gen_appearance_->addItem(QCoreApplication::translate("calldesk", "深色"), QStringLiteral("dark"));
 
-    v->addWidget(set_field_lbl(QStringLiteral("开机自动启动"),
-                               label(QStringLiteral("登录系统后自动运行并注册所有已启用线路"), 11, 400, "#8B99AD"),
+    v->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "开机自动启动"),
+                               label(QCoreApplication::translate("calldesk", "登录系统后自动运行并注册所有已启用线路"), 11, 400, "#8B99AD"),
                                gen_launch_, c));
     v->addWidget(vsep(c));
-    v->addWidget(set_field_lbl(QStringLiteral("关闭主窗口时最小化到托盘"),
-                               label(QStringLiteral("保持来电监听与 AI 接待不中断"), 11, 400, "#8B99AD"),
+    v->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "关闭主窗口时最小化到托盘"),
+                               label(QCoreApplication::translate("calldesk", "保持来电监听与 AI 接待不中断"), 11, 400, "#8B99AD"),
                                gen_tray_, c));
     v->addWidget(vsep(c));
-    v->addWidget(set_field_lbl(QStringLiteral("接听快捷键"),
-                               label(QStringLiteral("全局生效，来电时可快速接听"), 11, 400, "#8B99AD"),
+    v->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "接听快捷键"),
+                               label(QCoreApplication::translate("calldesk", "全局生效，来电时可快速接听"), 11, 400, "#8B99AD"),
                                gen_hotkey_, c));
     v->addWidget(vsep(c));
-    v->addWidget(set_field_lbl(QStringLiteral("界面语言"),
-                               label(QStringLiteral("重启后生效"), 11, 400, "#8B99AD"), gen_lang_, c));
+    v->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "界面语言"),
+                               label(QCoreApplication::translate("calldesk", "重启后生效"), 11, 400, "#8B99AD"), gen_lang_, c));
     v->addWidget(vsep(c));
-    v->addWidget(set_field_lbl(QStringLiteral("外观"),
-                               label(QStringLiteral("跟随系统时随系统深浅色切换；当前原型为浅色主题"), 11, 400, "#8B99AD"),
+    v->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "外观"),
+                               label(QCoreApplication::translate("calldesk", "跟随系统时随系统深浅色切换；当前原型为浅色主题"), 11, 400, "#8B99AD"),
                                gen_appearance_, c));
     v->addStretch(1);
 
@@ -407,7 +408,7 @@ void SettingsView::build_general_card(QWidget* parent, QGridLayout* grid, int co
     });
     connect(gen_lang_, &QComboBox::currentIndexChanged, this, [this](int) {
         save_setting("general.language", Json(ss(gen_lang_->currentData().toString())), "general");
-        host_->toast(QStringLiteral("界面语言已保存，重启后生效"));
+        host_->toast(QCoreApplication::translate("calldesk", "界面语言已保存，重启后生效"));
     });
     connect(gen_appearance_, &QComboBox::currentIndexChanged, this, [this](int) {
         save_setting("general.appearance", Json(ss(gen_appearance_->currentData().toString())), "general");
@@ -425,9 +426,9 @@ void SettingsView::build_mail_card(QWidget* parent, QVBoxLayout* root) {
 
     auto* head = new QHBoxLayout();
     head->setSpacing(8);
-    head->addWidget(card_title(QStringLiteral("通话记录邮件推送"), c));
+    head->addWidget(card_title(QCoreApplication::translate("calldesk", "通话记录邮件推送"), c));
     head->addStretch(1);
-    mail_state_ = chip(QStringLiteral("未启用"), "gray", c);
+    mail_state_ = chip(QCoreApplication::translate("calldesk", "未启用"), "gray", c);
     head->addWidget(mail_state_);
     v->addLayout(head);
 
@@ -439,18 +440,18 @@ void SettingsView::build_mail_card(QWidget* parent, QVBoxLayout* root) {
     hh->setSpacing(16);
     auto* hv = new QVBoxLayout();
     hv->setSpacing(3);
-    hv->addWidget(label(QStringLiteral("启用通话记录邮件推送"), 12, 600, "#263850", hero));
-    auto* hd = label(QStringLiteral("开启后，每通电话结束（含转接移出）自动将本次通话记录发送到指定邮箱，便于留档与后续跟进"),
+    hv->addWidget(label(QCoreApplication::translate("calldesk", "启用通话记录邮件推送"), 12, 600, "#263850", hero));
+    auto* hd = label(QCoreApplication::translate("calldesk", "开启后，每通电话结束（含转接移出）自动将本次通话记录发送到指定邮箱，便于留档与后续跟进"),
                      11, 400, "#8B99AD", hero);
     hd->setWordWrap(true);
     hv->addWidget(hd);
     hh->addLayout(hv, 1);
-    btn_mail_test_ = btn(QStringLiteral("发送测试邮件"), "ghost", hero);
+    btn_mail_test_ = btn(QCoreApplication::translate("calldesk", "发送测试邮件"), "ghost", hero);
     btn_mail_test_->setFixedHeight(32);
     btn_mail_test_->setFocusPolicy(Qt::NoFocus);
     hh->addWidget(btn_mail_test_);
     mail_on_ = new Switch(hero);
-    mail_on_->setToolTip(QStringLiteral("启用通话记录邮件推送"));
+    mail_on_->setToolTip(QCoreApplication::translate("calldesk", "启用通话记录邮件推送"));
     hh->addWidget(mail_on_);
     v->addWidget(hero);
 
@@ -469,31 +470,31 @@ void SettingsView::build_mail_card(QWidget* parent, QVBoxLayout* root) {
     mail_smtp_ = new QLineEdit(mail_form_);
     mail_smtp_->setProperty("mono", "true");
     mail_port_ = new QComboBox(mail_form_);
-    mail_port_->addItem(QStringLiteral("465 · SSL/TLS（推荐）"), 465);
+    mail_port_->addItem(QCoreApplication::translate("calldesk", "465 · SSL/TLS（推荐）"), 465);
     mail_port_->addItem(QStringLiteral("587 · STARTTLS"), 587);
-    mail_port_->addItem(QStringLiteral("25 · 不加密"), 25);
+    mail_port_->addItem(QCoreApplication::translate("calldesk", "25 · 不加密"), 25);
     mail_pass_ = new QLineEdit(mail_form_);
     mail_pass_->setEchoMode(QLineEdit::Password);
     mail_pass_->setMaxLength(128);
     mail_content_ = new QComboBox(mail_form_);
-    mail_content_->addItem(QStringLiteral("通话记录摘要（推荐）"), QStringLiteral("summary"));
-    mail_content_->addItem(QStringLiteral("摘要 + 转写全文"), QStringLiteral("summary_transcript"));
-    mail_content_->addItem(QStringLiteral("摘要 + 转写 + 录音附件"), QStringLiteral("summary_transcript_recording"));
+    mail_content_->addItem(QCoreApplication::translate("calldesk", "通话记录摘要（推荐）"), QStringLiteral("summary"));
+    mail_content_->addItem(QCoreApplication::translate("calldesk", "摘要 + 转写全文"), QStringLiteral("summary_transcript"));
+    mail_content_->addItem(QCoreApplication::translate("calldesk", "摘要 + 转写 + 录音附件"), QStringLiteral("summary_transcript_recording"));
     mail_retry_ = new QComboBox(mail_form_);
-    mail_retry_->addItem(QStringLiteral("自动重试 2 次（间隔 1 分钟）"), QStringLiteral("2x1m"));
-    mail_retry_->addItem(QStringLiteral("不重试，记录失败日志"), QStringLiteral("none"));
+    mail_retry_->addItem(QCoreApplication::translate("calldesk", "自动重试 2 次（间隔 1 分钟）"), QStringLiteral("2x1m"));
+    mail_retry_->addItem(QCoreApplication::translate("calldesk", "不重试，记录失败日志"), QStringLiteral("none"));
 
-    g->addWidget(form_field(QStringLiteral("收件邮箱"), mail_to_,
-                            QStringLiteral("多个收件人用英文逗号分隔；每通电话结束后自动发送一份通话记录"), mail_form_),
+    g->addWidget(form_field(QCoreApplication::translate("calldesk", "收件邮箱"), mail_to_,
+                            QCoreApplication::translate("calldesk", "多个收件人用英文逗号分隔；每通电话结束后自动发送一份通话记录"), mail_form_),
                  0, 0, 1, 2);
-    g->addWidget(form_field(QStringLiteral("发件邮箱"), mail_from_, QString(), mail_form_), 1, 0);
-    g->addWidget(form_field(QStringLiteral("SMTP 服务器"), mail_smtp_, QString(), mail_form_), 1, 1);
-    g->addWidget(form_field(QStringLiteral("SMTP 端口与加密"), mail_port_, QString(), mail_form_), 2, 0);
-    g->addWidget(form_field(QStringLiteral("邮箱授权码 / 密码"), mail_pass_,
-                            QStringLiteral("保存在系统钥匙串，仅用于 SMTP 发信"), mail_form_),
+    g->addWidget(form_field(QCoreApplication::translate("calldesk", "发件邮箱"), mail_from_, QString(), mail_form_), 1, 0);
+    g->addWidget(form_field(QCoreApplication::translate("calldesk", "SMTP 服务器"), mail_smtp_, QString(), mail_form_), 1, 1);
+    g->addWidget(form_field(QCoreApplication::translate("calldesk", "SMTP 端口与加密"), mail_port_, QString(), mail_form_), 2, 0);
+    g->addWidget(form_field(QCoreApplication::translate("calldesk", "邮箱授权码 / 密码"), mail_pass_,
+                            QCoreApplication::translate("calldesk", "保存在系统钥匙串，仅用于 SMTP 发信"), mail_form_),
                  2, 1);
-    g->addWidget(form_field(QStringLiteral("邮件内容"), mail_content_, QString(), mail_form_), 3, 0);
-    g->addWidget(form_field(QStringLiteral("发送失败处理"), mail_retry_, QString(), mail_form_), 3, 1);
+    g->addWidget(form_field(QCoreApplication::translate("calldesk", "邮件内容"), mail_content_, QString(), mail_form_), 3, 0);
+    g->addWidget(form_field(QCoreApplication::translate("calldesk", "发送失败处理"), mail_retry_, QString(), mail_form_), 3, 1);
     g->setColumnStretch(0, 1);
     g->setColumnStretch(1, 1);
     fv->addLayout(g);
@@ -510,9 +511,9 @@ void SettingsView::build_mail_card(QWidget* parent, QVBoxLayout* root) {
         cv->addWidget(out);
         meta->addWidget(colw, 1);
     };
-    add_meta(QStringLiteral("上次发送"), mail_last_);
-    add_meta(QStringLiteral("今日已发送"), mail_today_);
-    add_meta(QStringLiteral("发送状态"), mail_status_);
+    add_meta(QCoreApplication::translate("calldesk", "上次发送"), mail_last_);
+    add_meta(QCoreApplication::translate("calldesk", "今日已发送"), mail_today_);
+    add_meta(QCoreApplication::translate("calldesk", "发送状态"), mail_status_);
     mail_status_->setWordWrap(true);
     fv->addLayout(meta);
     v->addWidget(mail_form_);
@@ -523,7 +524,7 @@ void SettingsView::build_mail_card(QWidget* parent, QVBoxLayout* root) {
     connect(mail_on_, &QAbstractButton::toggled, this, [this](bool on) {
         if (loading_mail_) return;
         save_setting("mail.enabled", Json(on), "mail");
-        host_->toast(on ? QStringLiteral("已启用通话记录邮件推送") : QStringLiteral("已停用通话记录邮件推送"));
+        host_->toast(on ? QCoreApplication::translate("calldesk", "已启用通话记录邮件推送") : QCoreApplication::translate("calldesk", "已停用通话记录邮件推送"));
         refresh_mail();
         host_->refresh_all();
     });
@@ -539,7 +540,7 @@ void SettingsView::build_mail_card(QWidget* parent, QVBoxLayout* root) {
             }
         }
         if (!ok) {
-            host_->toast(QStringLiteral("收件邮箱格式不正确，请检查后重试"), true);
+            host_->toast(QCoreApplication::translate("calldesk", "收件邮箱格式不正确，请检查后重试"), true);
             mail_to_->setText(qs(ctrl_->settings().get_string("mail.to", "")));
             return;
         }
@@ -551,7 +552,7 @@ void SettingsView::build_mail_card(QWidget* parent, QVBoxLayout* root) {
         if (loading_mail_) return;
         const std::string from = ss(mail_from_->text().trimmed());
         if (!mail::is_valid_email(from)) {
-            host_->toast(QStringLiteral("发件邮箱格式不正确，请检查后重试"), true);
+            host_->toast(QCoreApplication::translate("calldesk", "发件邮箱格式不正确，请检查后重试"), true);
             mail_from_->setText(qs(ctrl_->settings().get_string("mail.from", "")));
             return;
         }
@@ -563,7 +564,7 @@ void SettingsView::build_mail_card(QWidget* parent, QVBoxLayout* root) {
         if (loading_mail_) return;
         const std::string host = ss(mail_smtp_->text().trimmed());
         if (host.empty()) {
-            host_->toast(QStringLiteral("请填写 SMTP 服务器地址"), true);
+            host_->toast(QCoreApplication::translate("calldesk", "请填写 SMTP 服务器地址"), true);
             mail_smtp_->setText(qs(ctrl_->settings().get_string("mail.smtp_host", "")));
             return;
         }
@@ -588,12 +589,12 @@ void SettingsView::build_mail_card(QWidget* parent, QVBoxLayout* root) {
         const bool ok = ctrl_->keychain().set(key, ss(pw));
         (void)err;
         if (!ok) {
-            host_->toast(QStringLiteral("邮箱授权码保存失败：系统钥匙串不可用"), true);
+            host_->toast(QCoreApplication::translate("calldesk", "邮箱授权码保存失败：系统钥匙串不可用"), true);
             return;
         }
         mail_pass_->clear();
-        mail_pass_->setPlaceholderText(QStringLiteral("已保存，输入以修改"));
-        host_->toast(QStringLiteral("邮箱授权码已保存到系统钥匙串"));
+        mail_pass_->setPlaceholderText(QCoreApplication::translate("calldesk", "已保存，输入以修改"));
+        host_->toast(QCoreApplication::translate("calldesk", "邮箱授权码已保存到系统钥匙串"));
     });
     connect(mail_content_, &QComboBox::currentIndexChanged, this, [this](int) {
         if (loading_mail_) return;
@@ -607,13 +608,13 @@ void SettingsView::build_mail_card(QWidget* parent, QVBoxLayout* root) {
         if (ctrl_->mail().test_mail_busy()) return;
         const auto cfg = mail::MailConfig::load(ctrl_->settings());
         if (!cfg.enabled) {
-            host_->toast(QStringLiteral("请先启用通话记录邮件推送"), true);
+            host_->toast(QCoreApplication::translate("calldesk", "请先启用通话记录邮件推送"), true);
             return;
         }
-        std::string line_status = "线路未注册";
+        std::string line_status = QCoreApplication::translate("calldesk", "线路未注册").toStdString();
         for (const auto& a : ctrl_->accounts().list_all()) {
             if (a.enabled && ctrl_->sip().is_registered(a.id)) {
-                line_status = "线路已注册";
+                line_status = QCoreApplication::translate("calldesk", "线路已注册").toStdString();
                 break;
             }
         }
@@ -621,11 +622,11 @@ void SettingsView::build_mail_card(QWidget* parent, QVBoxLayout* root) {
         const std::string node_name = ctrl_->settings().get_string("telemetry.node_label", "CallDesk AI");
         const mail::MailSendResult r = ctrl_->mail().send_test_mail(node_name, line_status, now);
         if (r.ok) {
-            const QString to = cfg.to.empty() ? QStringLiteral("收件人") : qs(cfg.to.front());
-            host_->toast(QStringLiteral("测试邮件已发送至 %1").arg(to));
+            const QString to = cfg.to.empty() ? QCoreApplication::translate("calldesk", "收件人") : qs(cfg.to.front());
+            host_->toast(QCoreApplication::translate("calldesk", "测试邮件已发送至 %1").arg(to));
         } else {
             const QString why = r.error_text.empty() ? qs(r.error_code) : qs(r.error_text);
-            host_->toast(QStringLiteral("测试邮件发送失败：%1").arg(why), true);
+            host_->toast(QCoreApplication::translate("calldesk", "测试邮件发送失败：%1").arg(why), true);
         }
         refresh_mail();
     });
@@ -639,7 +640,7 @@ void SettingsView::refresh_mail() {
     mail_on_->set_checked_silent(enabled);
     mail_form_->setEnabled(enabled);
     btn_mail_test_->setEnabled(enabled && !ctrl_->mail().test_mail_busy());
-    set_chip(mail_state_, enabled ? QStringLiteral("已启用") : QStringLiteral("未启用"), enabled ? "green" : "gray");
+    set_chip(mail_state_, enabled ? QCoreApplication::translate("calldesk", "已启用") : QCoreApplication::translate("calldesk", "未启用"), enabled ? "green" : "gray");
     set_prop(mail_form_, "dim", !enabled);
 
     if (!mail_to_->hasFocus()) mail_to_->setText(qs(s.get_string("mail.to", "")));
@@ -650,27 +651,27 @@ void SettingsView::refresh_mail() {
     select_data(mail_retry_, qs(s.get_string("mail.retry", "2x1m")));
     std::string pw;
     ctrl_->keychain().get(keychain_key_from_ref(s.get_string("mail.pass_ref", SettingsStore::kMailPassRef)), pw);
-    mail_pass_->setPlaceholderText(pw.empty() ? QStringLiteral("邮箱授权码 / 密码")
-                                              : QStringLiteral("已保存，输入以修改"));
+    mail_pass_->setPlaceholderText(pw.empty() ? QCoreApplication::translate("calldesk", "邮箱授权码 / 密码")
+                                              : QCoreApplication::translate("calldesk", "已保存，输入以修改"));
     loading_mail_ = false;
 
     const mail::MailStats st = ctrl_->mail().stats(now);
     if (st.last_send_at > 0) {
         QString t = fmt_record_time(st.last_send_at, now);
-        if (st.last_send_kind == "test") t += QStringLiteral("（测试邮件）");
+        if (st.last_send_kind == "test") t += QCoreApplication::translate("calldesk", "（测试邮件）");
         mail_last_->setText(t);
     } else {
         mail_last_->setText(QStringLiteral("—"));
     }
-    mail_today_->setText(QStringLiteral("今日已发送 %1 封").arg(st.today_sent));
+    mail_today_->setText(QCoreApplication::translate("calldesk", "今日已发送 %1 封").arg(st.today_sent));
     if (!st.last_error.empty()) {
-        mail_status_->setText(QStringLiteral("发送失败：%1").arg(qs(st.last_error)));
+        mail_status_->setText(QCoreApplication::translate("calldesk", "发送失败：%1").arg(qs(st.last_error)));
     } else if (st.pending + st.waiting > 0) {
-        mail_status_->setText(QStringLiteral("待发送 %1 封").arg(st.pending + st.waiting));
+        mail_status_->setText(QCoreApplication::translate("calldesk", "待发送 %1 封").arg(st.pending + st.waiting));
     } else if (st.failed > 0) {
-        mail_status_->setText(QStringLiteral("有 %1 封发送失败").arg(st.failed));
+        mail_status_->setText(QCoreApplication::translate("calldesk", "有 %1 封发送失败").arg(st.failed));
     } else {
-        mail_status_->setText(enabled ? QStringLiteral("运行正常") : QStringLiteral("—"));
+        mail_status_->setText(enabled ? QCoreApplication::translate("calldesk", "运行正常") : QStringLiteral("—"));
     }
 }
 
@@ -685,9 +686,9 @@ void SettingsView::build_tele_card(QWidget* parent, QVBoxLayout* root) {
 
     auto* head = new QHBoxLayout();
     head->setSpacing(8);
-    head->addWidget(card_title(QStringLiteral("遥测与远程管理"), c));
+    head->addWidget(card_title(QCoreApplication::translate("calldesk", "遥测与远程管理"), c));
     head->addStretch(1);
-    tele_state_ = chip(QStringLiteral("未启用"), "gray", c);
+    tele_state_ = chip(QCoreApplication::translate("calldesk", "未启用"), "gray", c);
     head->addWidget(tele_state_);
     v->addLayout(head);
 
@@ -698,18 +699,18 @@ void SettingsView::build_tele_card(QWidget* parent, QVBoxLayout* root) {
     hh->setSpacing(16);
     auto* hv = new QVBoxLayout();
     hv->setSpacing(3);
-    hv->addWidget(label(QStringLiteral("启用遥测与远程管理"), 12, 600, "#263850", hero));
-    auto* hd = label(QStringLiteral("开启后客户端通过出站 HTTPS 向平台上报节点心跳与通话记录（call.record）、拉取远端配置并领取更新任务；无需入站端口，无需改动 PBX"),
+    hv->addWidget(label(QCoreApplication::translate("calldesk", "启用遥测与远程管理"), 12, 600, "#263850", hero));
+    auto* hd = label(QCoreApplication::translate("calldesk", "开启后客户端通过出站 HTTPS 向平台上报节点心跳与通话记录（call.record）、拉取远端配置并领取更新任务；无需入站端口，无需改动 PBX"),
                      11, 400, "#8B99AD", hero);
     hd->setWordWrap(true);
     hv->addWidget(hd);
     hh->addLayout(hv, 1);
-    btn_tele_report_ = btn(QStringLiteral("立即上报"), "ghost", hero);
+    btn_tele_report_ = btn(QCoreApplication::translate("calldesk", "立即上报"), "ghost", hero);
     btn_tele_report_->setFixedHeight(32);
     btn_tele_report_->setFocusPolicy(Qt::NoFocus);
     hh->addWidget(btn_tele_report_);
     tele_on_ = new Switch(hero);
-    tele_on_->setToolTip(QStringLiteral("启用遥测与远程管理"));
+    tele_on_->setToolTip(QCoreApplication::translate("calldesk", "启用遥测与远程管理"));
     hh->addWidget(tele_on_);
     v->addWidget(hero);
 
@@ -728,41 +729,41 @@ void SettingsView::build_tele_card(QWidget* parent, QVBoxLayout* root) {
     tele_token_->setMaxLength(256);
     tele_token_->setProperty("mono", "true");
     tele_interval_ = new QComboBox(tele_form_);
-    tele_interval_->addItem(QStringLiteral("30 秒（默认）"), 30);
-    tele_interval_->addItem(QStringLiteral("60 秒"), 60);
-    tele_interval_->addItem(QStringLiteral("2 分钟"), 120);
-    tele_interval_->addItem(QStringLiteral("5 分钟"), 300);
+    tele_interval_->addItem(QCoreApplication::translate("calldesk", "30 秒（默认）"), 30);
+    tele_interval_->addItem(QCoreApplication::translate("calldesk", "60 秒"), 60);
+    tele_interval_->addItem(QCoreApplication::translate("calldesk", "2 分钟"), 120);
+    tele_interval_->addItem(QCoreApplication::translate("calldesk", "5 分钟"), 300);
     tele_report_interval_ = new QComboBox(tele_form_);
-    tele_report_interval_->addItem(QStringLiteral("30 秒"), 30);
-    tele_report_interval_->addItem(QStringLiteral("60 秒（默认）"), 60);
-    tele_report_interval_->addItem(QStringLiteral("2 分钟"), 120);
-    tele_report_interval_->addItem(QStringLiteral("5 分钟"), 300);
+    tele_report_interval_->addItem(QCoreApplication::translate("calldesk", "30 秒"), 30);
+    tele_report_interval_->addItem(QCoreApplication::translate("calldesk", "60 秒（默认）"), 60);
+    tele_report_interval_->addItem(QCoreApplication::translate("calldesk", "2 分钟"), 120);
+    tele_report_interval_->addItem(QCoreApplication::translate("calldesk", "5 分钟"), 300);
     tele_node_ = new QLineEdit(tele_form_);
     tele_instance_ = new QLineEdit(tele_form_);
     tele_instance_->setReadOnly(true);
     tele_instance_->setProperty("mono", "true");
 
-    g->addWidget(form_field(QStringLiteral("Relay 基础地址"), tele_url_,
-                            QStringLiteral("只填基础地址，客户端自动拼接 /heartbeat、/events、/manifest、/updates；仅允许 HTTPS（本机回环可用 HTTP），不跟随重定向"),
+    g->addWidget(form_field(QCoreApplication::translate("calldesk", "Relay 基础地址"), tele_url_,
+                            QCoreApplication::translate("calldesk", "只填基础地址，客户端自动拼接 /heartbeat、/events、/manifest、/updates；仅允许 HTTPS（本机回环可用 HTTP），不跟随重定向"),
                             tele_form_),
                  0, 0, 1, 2);
-    g->addWidget(form_field(QStringLiteral("节点令牌（Node Token）"), tele_token_,
-                            QStringLiteral("平台创建节点时一次性下发并保存在系统钥匙串；请求头 Authorization: Bearer <节点令牌>（与 AI 的 API Key 是不同凭证）"),
+    g->addWidget(form_field(QCoreApplication::translate("calldesk", "节点令牌（Node Token）"), tele_token_,
+                            QCoreApplication::translate("calldesk", "平台创建节点时一次性下发并保存在系统钥匙串；请求头 Authorization: Bearer <节点令牌>（与 AI 的 API Key 是不同凭证）"),
                             tele_form_),
                  1, 0, 1, 2);
-    g->addWidget(form_field(QStringLiteral("心跳间隔"), tele_interval_,
-                            QStringLiteral("心跳响应返回 manifest_version；失败按 5/10/20…300 秒退避并叠加 ±20% 抖动，401/403 也不停止重试"),
+    g->addWidget(form_field(QCoreApplication::translate("calldesk", "心跳间隔"), tele_interval_,
+                            QCoreApplication::translate("calldesk", "心跳响应返回 manifest_version；失败按 5/10/20…300 秒退避并叠加 ±20% 抖动，401/403 也不停止重试"),
                             tele_form_),
                  2, 0);
-    g->addWidget(form_field(QStringLiteral("事件上报间隔"), tele_report_interval_,
-                            QStringLiteral("通话结束后批量投递 call.record（至少一次，遵守 Retry-After）；outbox 保留 30 天，积压 5 万条淘汰最旧"),
+    g->addWidget(form_field(QCoreApplication::translate("calldesk", "事件上报间隔"), tele_report_interval_,
+                            QCoreApplication::translate("calldesk", "通话结束后批量投递 call.record（至少一次，遵守 Retry-After）；outbox 保留 30 天，积压 5 万条淘汰最旧"),
                             tele_form_),
                  2, 1);
-    g->addWidget(form_field(QStringLiteral("节点名称"), tele_node_,
-                            QStringLiteral("仅本机显示用，不会随遥测上报（平台侧节点名由管理员维护）"), tele_form_),
+    g->addWidget(form_field(QCoreApplication::translate("calldesk", "节点名称"), tele_node_,
+                            QCoreApplication::translate("calldesk", "仅本机显示用，不会随遥测上报（平台侧节点名由管理员维护）"), tele_form_),
                  3, 0);
-    g->addWidget(form_field(QStringLiteral("实例 ID（instance_id）"), tele_instance_,
-                            QStringLiteral("首次启用时本机生成并持久化，用于多实例 outbox 合并与幂等去重；清空本地数据后会变化"),
+    g->addWidget(form_field(QCoreApplication::translate("calldesk", "实例 ID（instance_id）"), tele_instance_,
+                            QCoreApplication::translate("calldesk", "首次启用时本机生成并持久化，用于多实例 outbox 合并与幂等去重；清空本地数据后会变化"),
                             tele_form_),
                  3, 1);
     g->setColumnStretch(0, 1);
@@ -777,21 +778,21 @@ void SettingsView::build_tele_card(QWidget* parent, QVBoxLayout* root) {
     auto* og = new QGridLayout();
     og->setHorizontalSpacing(10);
     og->setVerticalSpacing(10);
-    og->addWidget(opt_box(QStringLiteral("上报版本与节点状态"),
-                          QStringLiteral("心跳上报当前版本、运行时长与在线状态；启动与状态变化时投递 deployment.state 事件（当前 v%1 · build %2）")
+    og->addWidget(opt_box(QCoreApplication::translate("calldesk", "上报版本与节点状态"),
+                          QCoreApplication::translate("calldesk", "心跳上报当前版本、运行时长与在线状态；启动与状态变化时投递 deployment.state 事件（当前 v%1 · build %2）")
                               .arg(qs(build_info().version), qs(build_info().build)),
                           tele_report_version_, tele_form_),
                   0, 0);
-    og->addWidget(opt_box(QStringLiteral("应用远端配置 manifest"),
-                          QStringLiteral("心跳返回新 manifest_version 时拉取并整份应用（settings 19 键 + relay 3 键）；非法整份拒绝，缺失键回到基线"),
+    og->addWidget(opt_box(QCoreApplication::translate("calldesk", "应用远端配置 manifest"),
+                          QCoreApplication::translate("calldesk", "心跳返回新 manifest_version 时拉取并整份应用（settings 19 键 + relay 3 键）；非法整份拒绝，缺失键回到基线"),
                           tele_remote_cfg_, tele_form_),
                   0, 1);
-    og->addWidget(opt_box(QStringLiteral("接受平台下发的更新任务"),
-                          QStringLiteral("轮询 /updates 领取任务：先回报 accepted → 下载并校验 size/sha256 → 通话排空后安装，失败自动回滚"),
+    og->addWidget(opt_box(QCoreApplication::translate("calldesk", "接受平台下发的更新任务"),
+                          QCoreApplication::translate("calldesk", "轮询 /updates 领取任务：先回报 accepted → 下载并校验 size/sha256 → 通话排空后安装，失败自动回滚"),
                           tele_remote_upd_, tele_form_),
                   1, 0);
-    og->addWidget(opt_box(QStringLiteral("上报通话记录（call.record）"),
-                          QStringLiteral("上报结果、结束原因、转接触发、AI 延迟、对话轮次、工具计数与媒体统计；不上传录音与转写文本，含来电号码与 SIP Call-ID"),
+    og->addWidget(opt_box(QCoreApplication::translate("calldesk", "上报通话记录（call.record）"),
+                          QCoreApplication::translate("calldesk", "上报结果、结束原因、转接触发、AI 延迟、对话轮次、工具计数与媒体统计；不上传录音与转写文本，含来电号码与 SIP Call-ID"),
                           tele_report_quality_, tele_form_),
                   1, 1);
     og->setColumnStretch(0, 1);
@@ -811,11 +812,11 @@ void SettingsView::build_tele_card(QWidget* parent, QVBoxLayout* root) {
         cv->addWidget(out);
         meta->addWidget(colw, 1);
     };
-    add_meta(QStringLiteral("上次心跳"), tele_last_beat_);
-    add_meta(QStringLiteral("Relay 延迟"), tele_latency_);
-    add_meta(QStringLiteral("远端配置版本"), tele_cfg_ver_);
+    add_meta(QCoreApplication::translate("calldesk", "上次心跳"), tele_last_beat_);
+    add_meta(QCoreApplication::translate("calldesk", "Relay 延迟"), tele_latency_);
+    add_meta(QCoreApplication::translate("calldesk", "远端配置版本"), tele_cfg_ver_);
     fv->addLayout(meta);
-    tele_outbox_ = label(QStringLiteral("outbox：0 条待投递 · 已丢弃 0 条"), 11, 400, "#8B99AD", tele_form_);
+    tele_outbox_ = label(QCoreApplication::translate("calldesk", "outbox：0 条待投递 · 已丢弃 0 条"), 11, 400, "#8B99AD", tele_form_);
     tele_outbox_->setWordWrap(true);
     fv->addWidget(tele_outbox_);
     v->addWidget(tele_form_);
@@ -826,7 +827,7 @@ void SettingsView::build_tele_card(QWidget* parent, QVBoxLayout* root) {
     connect(tele_on_, &QAbstractButton::toggled, this, [this](bool on) {
         if (loading_tele_) return;
         save_setting("telemetry.enabled", Json(on), "telemetry");
-        host_->toast(on ? QStringLiteral("已启用遥测与远程管理") : QStringLiteral("已停用遥测与远程管理"));
+        host_->toast(on ? QCoreApplication::translate("calldesk", "已启用遥测与远程管理") : QCoreApplication::translate("calldesk", "已停用遥测与远程管理"));
         refresh_tele();
         host_->refresh_all();
     });
@@ -835,13 +836,13 @@ void SettingsView::build_tele_card(QWidget* parent, QVBoxLayout* root) {
         const std::string url = ss(tele_url_->text().trimmed());
         const rules::Validation v = rules::validate_telemetry_url(url);
         if (!v.ok) {
-            host_->toast(qs(v.message.empty() ? std::string("Relay 基础地址格式不正确") : v.message), true);
+            host_->toast(qs(v.message.empty() ? QCoreApplication::translate("calldesk", "Relay 基础地址格式不正确").toStdString() : v.message), true);
             tele_url_->setText(qs(ctrl_->settings().get_string("telemetry.relay_base_url", "")));
             return;
         }
         if (url != ctrl_->settings().get_string("telemetry.relay_base_url", "")) {
             save_setting("telemetry.relay_base_url", Json(url), "telemetry");
-            host_->toast(QStringLiteral("Relay 基础地址已更新，遥测链路已重启"));
+            host_->toast(QCoreApplication::translate("calldesk", "Relay 基础地址已更新，遥测链路已重启"));
         }
     });
     connect(tele_token_, &QLineEdit::editingFinished, this, [this]() {
@@ -854,26 +855,26 @@ void SettingsView::build_tele_card(QWidget* parent, QVBoxLayout* root) {
         const bool ok = ctrl_->keychain().set(key, ss(tok));
         (void)err;
         if (!ok) {
-            host_->toast(QStringLiteral("节点令牌保存失败：系统钥匙串不可用"), true);
+            host_->toast(QCoreApplication::translate("calldesk", "节点令牌保存失败：系统钥匙串不可用"), true);
             return;
         }
         tele_token_->clear();
-        tele_token_->setPlaceholderText(QStringLiteral("已保存，输入以修改"));
-        host_->toast(QStringLiteral("节点令牌已保存到系统钥匙串"));
+        tele_token_->setPlaceholderText(QCoreApplication::translate("calldesk", "已保存，输入以修改"));
+        host_->toast(QCoreApplication::translate("calldesk", "节点令牌已保存到系统钥匙串"));
         save_setting("telemetry.enabled", ctrl_->settings().get_bool("telemetry.enabled", false), "telemetry");
     });
     connect(tele_interval_, &QComboBox::currentIndexChanged, this, [this](int) {
         if (loading_tele_) return;
         const int sec = tele_interval_->currentData().toInt();
         save_setting("telemetry.heartbeat_interval_sec", Json(sec), "telemetry");
-        host_->toast(QStringLiteral("心跳间隔已调整为 %1").arg(human_interval(sec)));
+        host_->toast(QCoreApplication::translate("calldesk", "心跳间隔已调整为 %1").arg(human_interval(sec)));
         refresh_tele();
     });
     connect(tele_report_interval_, &QComboBox::currentIndexChanged, this, [this](int) {
         if (loading_tele_) return;
         const int sec = tele_report_interval_->currentData().toInt();
         save_setting("telemetry.report_interval_sec", Json(sec), "telemetry");
-        host_->toast(QStringLiteral("事件上报间隔已调整为 %1").arg(human_interval(sec)));
+        host_->toast(QCoreApplication::translate("calldesk", "事件上报间隔已调整为 %1").arg(human_interval(sec)));
         refresh_tele();
     });
     connect(tele_node_, &QLineEdit::editingFinished, this, [this]() {
@@ -895,10 +896,10 @@ void SettingsView::build_tele_card(QWidget* parent, QVBoxLayout* root) {
     wire_tele_switch(tele_report_quality_, "telemetry.report_quality");
     connect(btn_tele_report_, &QPushButton::clicked, this, [this]() {
         if (!ctrl_->settings().get_bool("telemetry.enabled", false)) {
-            host_->toast(QStringLiteral("请先启用遥测与远程管理"), true);
+            host_->toast(QCoreApplication::translate("calldesk", "请先启用遥测与远程管理"), true);
             return;
         }
-        host_->toast(QStringLiteral("正在上报节点心跳并投递待发事件…"));
+        host_->toast(QCoreApplication::translate("calldesk", "正在上报节点心跳并投递待发事件…"));
         bool authorized = true;
         const bool ok = ctrl_->telemetry_report_now(&authorized);
         const int64_t now = QDateTime::currentMSecsSinceEpoch();
@@ -906,15 +907,15 @@ void SettingsView::build_tele_card(QWidget* parent, QVBoxLayout* root) {
         if (ok) {
             const int active = ctrl_->calls().has_active_call() ? 1 : 0;
             const QString cfg = st.applied_manifest_version > 0
-                                    ? QStringLiteral("已应用配置 v%1").arg(st.applied_manifest_version)
-                                    : QStringLiteral("暂无远端配置");
-            host_->toast(QStringLiteral("上报成功：v%1 · %2 路通话中 · %3").arg(qs(build_info().version)).arg(active).arg(cfg));
+                                    ? QCoreApplication::translate("calldesk", "已应用配置 v%1").arg(st.applied_manifest_version)
+                                    : QCoreApplication::translate("calldesk", "暂无远端配置");
+            host_->toast(QCoreApplication::translate("calldesk", "上报成功：v%1 · %2 路通话中 · %3").arg(qs(build_info().version)).arg(active).arg(cfg));
         } else if (!authorized || st.heartbeat_error == "unauthorized") {
-            host_->toast(QStringLiteral("授权失败（节点未启用或 Token 无效）"), true);
+            host_->toast(QCoreApplication::translate("calldesk", "授权失败（节点未启用或 Token 无效）"), true);
         } else if (st.heartbeat_error == "timeout") {
-            host_->toast(QStringLiteral("上报失败：请求超时（timeout）"), true);
+            host_->toast(QCoreApplication::translate("calldesk", "上报失败：请求超时（timeout）"), true);
         } else {
-            host_->toast(QStringLiteral("上报失败：网络不可达（%1）").arg(qs(st.heartbeat_error.empty() ? std::string("network") : st.heartbeat_error)), true);
+            host_->toast(QCoreApplication::translate("calldesk", "上报失败：网络不可达（%1）").arg(qs(st.heartbeat_error.empty() ? std::string("network") : st.heartbeat_error)), true);
         }
         refresh_tele();
     });
@@ -929,8 +930,8 @@ void SettingsView::refresh_tele() {
     if (!tele_url_->hasFocus()) tele_url_->setText(qs(s.get_string("telemetry.relay_base_url", "")));
     std::string tok;
     ctrl_->keychain().get(keychain_key_from_ref(s.get_string("telemetry.node_token_ref", SettingsStore::kTeleTokenRef)), tok);
-    tele_token_->setPlaceholderText(tok.empty() ? QStringLiteral("输入节点令牌（sipn_…）")
-                                                : QStringLiteral("已保存，输入以修改"));
+    tele_token_->setPlaceholderText(tok.empty() ? QCoreApplication::translate("calldesk", "输入节点令牌（sipn_…）")
+                                                : QCoreApplication::translate("calldesk", "已保存，输入以修改"));
     select_data(tele_interval_, s.get_int("telemetry.heartbeat_interval_sec", 30));
     select_data(tele_report_interval_, s.get_int("telemetry.report_interval_sec", 60));
     if (!tele_node_->hasFocus()) tele_node_->setText(qs(s.get_string("telemetry.node_label", "")));
@@ -941,42 +942,42 @@ void SettingsView::refresh_tele() {
     loading_tele_ = false;
 
     const telemetry::RelayStats st = ctrl_->relay().stats(now);
-    tele_instance_->setText(st.instance_id.empty() ? QStringLiteral("首次启用时生成") : qs(st.instance_id));
+    tele_instance_->setText(st.instance_id.empty() ? QCoreApplication::translate("calldesk", "首次启用时生成") : qs(st.instance_id));
     tele_instance_->setToolTip(qs(st.instance_id));
     set_prop(tele_form_, "dim", !enabled);
 
     const std::string err = !st.heartbeat_error.empty() ? st.heartbeat_error : st.events_error;
     if (!enabled) {
-        set_chip(tele_state_, QStringLiteral("未启用"), "gray");
+        set_chip(tele_state_, QCoreApplication::translate("calldesk", "未启用"), "gray");
     } else if (err == "unauthorized") {
-        set_chip(tele_state_, QStringLiteral("授权失败"), "red");
+        set_chip(tele_state_, QCoreApplication::translate("calldesk", "授权失败"), "red");
     } else if (!err.empty()) {
-        set_chip(tele_state_, QStringLiteral("网关不可达"), "amber");
+        set_chip(tele_state_, QCoreApplication::translate("calldesk", "网关不可达"), "amber");
     } else {
-        set_chip(tele_state_, QStringLiteral("运行中"), "green");
+        set_chip(tele_state_, QCoreApplication::translate("calldesk", "运行中"), "green");
     }
     tele_last_beat_->setText(st.last_heartbeat_success_at > 0
-                                 ? fmt_record_time(st.last_heartbeat_success_at, now) + QStringLiteral(" · 成功")
+                                 ? fmt_record_time(st.last_heartbeat_success_at, now) + QCoreApplication::translate("calldesk", " · 成功")
                                  : QStringLiteral("—"));
     tele_latency_->setText(QStringLiteral("—"));
     if (st.rejected_manifest_version >= 0 && st.applied_manifest_version <= 0) {
-        QString t = QStringLiteral("v%1 已拒绝").arg(st.rejected_manifest_version);
+        QString t = QCoreApplication::translate("calldesk", "v%1 已拒绝").arg(st.rejected_manifest_version);
         if (!st.manifest_error.empty()) t += QStringLiteral(" · %1").arg(qs(st.manifest_error));
         tele_cfg_ver_->setText(t);
     } else if (st.rejected_manifest_version >= 0) {
-        QString t = QStringLiteral("v%1 · 已应用").arg(st.applied_manifest_version);
-        t += QStringLiteral("（v%1 已拒绝）").arg(st.rejected_manifest_version);
+        QString t = QCoreApplication::translate("calldesk", "v%1 · 已应用").arg(st.applied_manifest_version);
+        t += QCoreApplication::translate("calldesk", "（v%1 已拒绝）").arg(st.rejected_manifest_version);
         tele_cfg_ver_->setText(t);
     } else if (st.applied_manifest_version > 0) {
-        tele_cfg_ver_->setText(QStringLiteral("v%1 · 已应用").arg(st.applied_manifest_version));
+        tele_cfg_ver_->setText(QCoreApplication::translate("calldesk", "v%1 · 已应用").arg(st.applied_manifest_version));
     } else {
         tele_cfg_ver_->setText(QStringLiteral("—"));
     }
-    QString outbox = QStringLiteral("outbox：%1 条待投递").arg(st.pending);
-    if (st.pending > 0) outbox += QStringLiteral(" · 最早 %1 秒前").arg(static_cast<int>(st.oldest_pending_age_s));
-    outbox += QStringLiteral(" · 已丢弃 %1 条").arg(st.dropped);
-    const QString last_err = err.empty() ? QStringLiteral("无") : qs(err);
-    outbox += QStringLiteral(" · 最近错误：%1").arg(last_err);
+    QString outbox = QCoreApplication::translate("calldesk", "outbox：%1 条待投递").arg(st.pending);
+    if (st.pending > 0) outbox += QCoreApplication::translate("calldesk", " · 最早 %1 秒前").arg(static_cast<int>(st.oldest_pending_age_s));
+    outbox += QCoreApplication::translate("calldesk", " · 已丢弃 %1 条").arg(st.dropped);
+    const QString last_err = err.empty() ? QCoreApplication::translate("calldesk", "无") : qs(err);
+    outbox += QCoreApplication::translate("calldesk", " · 最近错误：%1").arg(last_err);
     tele_outbox_->setText(outbox);
 }
 
@@ -991,15 +992,15 @@ void SettingsView::build_diag_card(QWidget* parent, QVBoxLayout* root) {
 
     auto* head = new QHBoxLayout();
     head->setSpacing(8);
-    head->addWidget(card_title(QStringLiteral("日志与诊断"), c));
+    head->addWidget(card_title(QCoreApplication::translate("calldesk", "日志与诊断"), c));
     head->addStretch(1);
-    diag_state_ = chip(QStringLiteral("未开启"), "gray", c);
+    diag_state_ = chip(QCoreApplication::translate("calldesk", "未开启"), "gray", c);
     head->addWidget(diag_state_);
-    btn_diag_open_ = btn(QStringLiteral("打开日志目录"), "ghost", c);
+    btn_diag_open_ = btn(QCoreApplication::translate("calldesk", "打开日志目录"), "ghost", c);
     btn_diag_open_->setFixedHeight(32);
     btn_diag_open_->setFocusPolicy(Qt::NoFocus);
     head->addWidget(btn_diag_open_);
-    btn_diag_export_ = btn(QStringLiteral("导出诊断包"), "ghost", c);
+    btn_diag_export_ = btn(QCoreApplication::translate("calldesk", "导出诊断包"), "ghost", c);
     btn_diag_export_->setFixedHeight(32);
     btn_diag_export_->setFocusPolicy(Qt::NoFocus);
     head->addWidget(btn_diag_export_);
@@ -1011,12 +1012,12 @@ void SettingsView::build_diag_card(QWidget* parent, QVBoxLayout* root) {
     auto* og = new QGridLayout();
     og->setHorizontalSpacing(10);
     og->setVerticalSpacing(10);
-    og->addWidget(opt_box(QStringLiteral("SIP UDP 通讯日志（抓包）"),
-                          QStringLiteral("监听当前线路的 SIP UDP 端口，保存原始请求 / 响应报文（REGISTER、INVITE、BYE、SIP 错误码等），生成 sip-*.pcap 可用 Wireshark 打开；仅保存在本机"),
+    og->addWidget(opt_box(QCoreApplication::translate("calldesk", "SIP UDP 通讯日志（抓包）"),
+                          QCoreApplication::translate("calldesk", "监听当前线路的 SIP UDP 端口，保存原始请求 / 响应报文（REGISTER、INVITE、BYE、SIP 错误码等），生成 sip-*.pcap 可用 Wireshark 打开；仅保存在本机"),
                           diag_sip_, c),
                   0, 0);
-    og->addWidget(opt_box(QStringLiteral("调试日志"),
-                          QStringLiteral("记录 SIP 信令交互、RTP 媒体统计、AI WebSocket 通讯、音频与转写过程及界面异常，按模块与级别写入日志文件，便于通话故障时按时间线定位"),
+    og->addWidget(opt_box(QCoreApplication::translate("calldesk", "调试日志"),
+                          QCoreApplication::translate("calldesk", "记录 SIP 信令交互、RTP 媒体统计、AI WebSocket 通讯、音频与转写过程及界面异常，按模块与级别写入日志文件，便于通话故障时按时间线定位"),
                           diag_debug_, c),
                   0, 1);
     og->setColumnStretch(0, 1);
@@ -1032,53 +1033,53 @@ void SettingsView::build_diag_card(QWidget* parent, QVBoxLayout* root) {
     g->setVerticalSpacing(11);
 
     diag_level_ = new QComboBox(diag_form_);
-    diag_level_->addItem(QStringLiteral("错误（Error）"), QStringLiteral("error"));
-    diag_level_->addItem(QStringLiteral("警告（Warn）"), QStringLiteral("warn"));
-    diag_level_->addItem(QStringLiteral("信息（Info）"), QStringLiteral("info"));
-    diag_level_->addItem(QStringLiteral("调试（Debug · 排查推荐）"), QStringLiteral("debug"));
-    diag_level_->addItem(QStringLiteral("详细追踪（Trace · 仅短时抓取）"), QStringLiteral("trace"));
+    diag_level_->addItem(QCoreApplication::translate("calldesk", "错误（Error）"), QStringLiteral("error"));
+    diag_level_->addItem(QCoreApplication::translate("calldesk", "警告（Warn）"), QStringLiteral("warn"));
+    diag_level_->addItem(QCoreApplication::translate("calldesk", "信息（Info）"), QStringLiteral("info"));
+    diag_level_->addItem(QCoreApplication::translate("calldesk", "调试（Debug · 排查推荐）"), QStringLiteral("debug"));
+    diag_level_->addItem(QCoreApplication::translate("calldesk", "详细追踪（Trace · 仅短时抓取）"), QStringLiteral("trace"));
     diag_nic_ = new QComboBox(diag_form_);
-    diag_nic_->addItem(QStringLiteral("自动 · 跟随当前 SIP 线路"), QStringLiteral("auto"));
-    diag_nic_->addItem(QStringLiteral("全部接口"), QStringLiteral("all"));
-    diag_nic_->addItem(QStringLiteral("指定本机地址 127.0.0.1"), QStringLiteral("127.0.0.1"));
+    diag_nic_->addItem(QCoreApplication::translate("calldesk", "自动 · 跟随当前 SIP 线路"), QStringLiteral("auto"));
+    diag_nic_->addItem(QCoreApplication::translate("calldesk", "全部接口"), QStringLiteral("all"));
+    diag_nic_->addItem(QCoreApplication::translate("calldesk", "指定本机地址 127.0.0.1"), QStringLiteral("127.0.0.1"));
     diag_size_ = new QComboBox(diag_form_);
     diag_size_->addItem(QStringLiteral("20 MB"), 20);
-    diag_size_->addItem(QStringLiteral("50 MB（推荐）"), 50);
+    diag_size_->addItem(QCoreApplication::translate("calldesk", "50 MB（推荐）"), 50);
     diag_size_->addItem(QStringLiteral("100 MB"), 100);
     diag_size_->addItem(QStringLiteral("200 MB"), 200);
     diag_dir_ = new QLineEdit(diag_form_);
     diag_dir_->setProperty("mono", "true");
     diag_keep_ = new QComboBox(diag_form_);
-    diag_keep_->addItem(QStringLiteral("3 天"), 3);
-    diag_keep_->addItem(QStringLiteral("7 天（推荐）"), 7);
-    diag_keep_->addItem(QStringLiteral("14 天"), 14);
-    diag_keep_->addItem(QStringLiteral("30 天"), 30);
+    diag_keep_->addItem(QCoreApplication::translate("calldesk", "3 天"), 3);
+    diag_keep_->addItem(QCoreApplication::translate("calldesk", "7 天（推荐）"), 7);
+    diag_keep_->addItem(QCoreApplication::translate("calldesk", "14 天"), 14);
+    diag_keep_->addItem(QCoreApplication::translate("calldesk", "30 天"), 30);
 
-    g->addWidget(form_field(QStringLiteral("调试日志级别"), diag_level_, QString(), diag_form_), 0, 0);
-    g->addWidget(form_field(QStringLiteral("抓包网卡 / 接口"), diag_nic_, QString(), diag_form_), 0, 1);
-    g->addWidget(form_field(QStringLiteral("单文件上限"), diag_size_, QString(), diag_form_), 0, 2);
-    auto* dir_field = form_field(QStringLiteral("日志目录"), diag_dir_,
-                                 QStringLiteral("Windows 默认 %AppData%\\CallDesk AI\\logs · macOS ~/Library/Logs/CallDesk AI · Linux ~/.local/share/calldesk/logs"),
+    g->addWidget(form_field(QCoreApplication::translate("calldesk", "调试日志级别"), diag_level_, QString(), diag_form_), 0, 0);
+    g->addWidget(form_field(QCoreApplication::translate("calldesk", "抓包网卡 / 接口"), diag_nic_, QString(), diag_form_), 0, 1);
+    g->addWidget(form_field(QCoreApplication::translate("calldesk", "单文件上限"), diag_size_, QString(), diag_form_), 0, 2);
+    auto* dir_field = form_field(QCoreApplication::translate("calldesk", "日志目录"), diag_dir_,
+                                 QCoreApplication::translate("calldesk", "Windows 默认 %AppData%\\CallDesk AI\\logs · macOS ~/Library/Logs/CallDesk AI · Linux ~/.local/share/calldesk/logs"),
                                  diag_form_);
     g->addWidget(dir_field, 1, 0, 1, 2);
-    g->addWidget(form_field(QStringLiteral("日志保留"), diag_keep_, QString(), diag_form_), 1, 2);
+    g->addWidget(form_field(QCoreApplication::translate("calldesk", "日志保留"), diag_keep_, QString(), diag_form_), 1, 2);
 
     // 模块
     auto* mod_wrap = new QWidget(diag_form_);
     auto* mv = new QVBoxLayout(mod_wrap);
     mv->setContentsMargins(0, 0, 0, 0);
     mv->setSpacing(5);
-    mv->addWidget(label(QStringLiteral("调试日志模块"), 11, 500, "#5C6D85", mod_wrap));
+    mv->addWidget(label(QCoreApplication::translate("calldesk", "调试日志模块"), 11, 500, "#5C6D85", mod_wrap));
     auto* mh = new QHBoxLayout();
     mh->setSpacing(6);
     struct Md {
         const char* key;
         const char* label;
     };
-    static const Md mds[6] = {{"sip", "SIP 信令与注册"}, {"udp", "SIP UDP 报文"},   {"rtp", "RTP 媒体与编解码"},
-                              {"ai", "AI WebSocket 通讯"}, {"asr", "音频与转写"}, {"ui", "界面与系统"}};
+    static const Md mds[6] = {{"sip", QT_TRANSLATE_NOOP("calldesk", "SIP 信令与注册")}, {"udp", QT_TRANSLATE_NOOP("calldesk", "SIP UDP 报文")}, {"rtp", QT_TRANSLATE_NOOP("calldesk", "RTP 媒体与编解码")},
+                              {"ai", QT_TRANSLATE_NOOP("calldesk", "AI WebSocket 通讯")}, {"asr", QT_TRANSLATE_NOOP("calldesk", "音频与转写")}, {"ui", QT_TRANSLATE_NOOP("calldesk", "界面与系统")}};
     for (int i = 0; i < 6; ++i) {
-        auto* b = new QPushButton(QString::fromUtf8(mds[i].label), mod_wrap);
+        auto* b = new QPushButton(tr(mds[i].label), mod_wrap);
         b->setProperty("kind", "chip");
         b->setProperty("modKey", QString::fromUtf8(mds[i].key));
         b->setCheckable(true);
@@ -1102,12 +1103,12 @@ void SettingsView::build_diag_card(QWidget* parent, QVBoxLayout* root) {
     auto* og2 = new QGridLayout();
     og2->setHorizontalSpacing(10);
     og2->setVerticalSpacing(10);
-    og2->addWidget(opt_box(QStringLiteral("敏感信息脱敏"),
-                           QStringLiteral("日志中对 Authorization、Token、邮箱授权码与号码中间四位做掩码"),
+    og2->addWidget(opt_box(QCoreApplication::translate("calldesk", "敏感信息脱敏"),
+                           QCoreApplication::translate("calldesk", "日志中对 Authorization、Token、邮箱授权码与号码中间四位做掩码"),
                            diag_redact_, diag_form_),
                    0, 0);
-    og2->addWidget(opt_box(QStringLiteral("通话异常自动保留"),
-                           QStringLiteral("呼入失败、注册中断、AI 连接超时等异常时，自动保留该时段前 30 秒至后 2 分钟的日志"),
+    og2->addWidget(opt_box(QCoreApplication::translate("calldesk", "通话异常自动保留"),
+                           QCoreApplication::translate("calldesk", "呼入失败、注册中断、AI 连接超时等异常时，自动保留该时段前 30 秒至后 2 分钟的日志"),
                            diag_incident_, diag_form_),
                    0, 1);
     og2->setColumnStretch(0, 1);
@@ -1127,9 +1128,9 @@ void SettingsView::build_diag_card(QWidget* parent, QVBoxLayout* root) {
         cv->addWidget(out);
         meta->addWidget(colw, 1);
     };
-    add_meta(QStringLiteral("当前日志文件"), diag_file_);
-    add_meta(QStringLiteral("抓包文件"), diag_pcap_);
-    add_meta(QStringLiteral("最近异常"), diag_last_err_);
+    add_meta(QCoreApplication::translate("calldesk", "当前日志文件"), diag_file_);
+    add_meta(QCoreApplication::translate("calldesk", "抓包文件"), diag_pcap_);
+    add_meta(QCoreApplication::translate("calldesk", "最近异常"), diag_last_err_);
     fv->addLayout(meta);
     v->addWidget(diag_form_);
 
@@ -1141,8 +1142,8 @@ void SettingsView::build_diag_card(QWidget* parent, QVBoxLayout* root) {
     auto* sh = new QHBoxLayout(segw);
     sh->setContentsMargins(3, 3, 3, 3);
     sh->setSpacing(2);
-    diag_tab_debug_ = btn(QStringLiteral("调试日志"), "seg", segw);
-    diag_tab_sip_ = btn(QStringLiteral("SIP UDP 报文"), "seg", segw);
+    diag_tab_debug_ = btn(QCoreApplication::translate("calldesk", "调试日志"), "seg", segw);
+    diag_tab_sip_ = btn(QCoreApplication::translate("calldesk", "SIP UDP 报文"), "seg", segw);
     for (auto* t : {diag_tab_debug_, diag_tab_sip_}) {
         t->setCheckable(true);
         t->setAutoExclusive(true);
@@ -1153,9 +1154,9 @@ void SettingsView::build_diag_card(QWidget* parent, QVBoxLayout* root) {
     diag_tab_debug_->setChecked(true);
     console_head->addWidget(segw);
     console_head->addStretch(1);
-    diag_log_meta_ = label(QStringLiteral("未采集"), 10, 400, "#8494AA", c);
+    diag_log_meta_ = label(QCoreApplication::translate("calldesk", "未采集"), 10, 400, "#8494AA", c);
     console_head->addWidget(diag_log_meta_);
-    auto* clear_btn = btn(QStringLiteral("清空显示"), "ghost", c);
+    auto* clear_btn = btn(QCoreApplication::translate("calldesk", "清空显示"), "ghost", c);
     clear_btn->setFixedHeight(30);
     clear_btn->setFocusPolicy(Qt::NoFocus);
     console_head->addWidget(clear_btn);
@@ -1166,7 +1167,7 @@ void SettingsView::build_diag_card(QWidget* parent, QVBoxLayout* root) {
     diag_log_box_->setReadOnly(true);
     diag_log_box_->setFixedHeight(200);
     diag_log_box_->setLineWrapMode(QPlainTextEdit::NoWrap);
-    diag_log_box_->setPlainText(QStringLiteral("调试日志未开启。\n开启上方「调试日志」后，SIP 信令、RTP 媒体、AI WebSocket、音频与转写等日志会实时显示在这里。"));
+    diag_log_box_->setPlainText(QCoreApplication::translate("calldesk", "调试日志未开启。\n开启上方「调试日志」后，SIP 信令、RTP 媒体、AI WebSocket、音频与转写等日志会实时显示在这里。"));
     v->addWidget(diag_log_box_);
 
     root->addWidget(c);
@@ -1179,22 +1180,22 @@ void SettingsView::build_diag_card(QWidget* parent, QVBoxLayout* root) {
         std::string err;
         if (!ctrl_->settings().set("diag.sip_capture", Json(sip_on), &err) ||
             !ctrl_->settings().set("diag.debug_log", Json(dbg_on), &err)) {
-            host_->toast(QStringLiteral("保存设置失败：%1").arg(qs(err)), true);
+            host_->toast(QCoreApplication::translate("calldesk", "保存设置失败：%1").arg(qs(err)), true);
             return;
         }
         ctrl_->on_settings_changed("diag");  // 打开/关闭抓包由控制器按 diag 配置统一处理
         if (sip_on && !ctrl_->pcap().is_open()) {
-            host_->toast(QStringLiteral("开启 SIP UDP 抓包失败：无法写入抓包目录，请检查日志目录权限"), true);
+            host_->toast(QCoreApplication::translate("calldesk", "开启 SIP UDP 抓包失败：无法写入抓包目录，请检查日志目录权限"), true);
         }
         diag_cleared_ = false;
         if (sip_on && dbg_on) {
-            host_->toast(QStringLiteral("已开启 SIP UDP 抓包 + 调试日志：SIP 信令 · AI 通讯 · 音频转写开始记录"));
+            host_->toast(QCoreApplication::translate("calldesk", "已开启 SIP UDP 抓包 + 调试日志：SIP 信令 · AI 通讯 · 音频转写开始记录"));
         } else if (sip_on) {
-            host_->toast(QStringLiteral("已开启 SIP UDP 抓包，原始报文写入 sip-YYYYMMDD-HHMM.pcap"));
+            host_->toast(QCoreApplication::translate("calldesk", "已开启 SIP UDP 抓包，原始报文写入 sip-YYYYMMDD-HHMM.pcap"));
         } else if (dbg_on) {
-            host_->toast(QStringLiteral("已开启调试日志"));
+            host_->toast(QCoreApplication::translate("calldesk", "已开启调试日志"));
         } else {
-            host_->toast(QStringLiteral("日志采集已关闭，已停止写入"));
+            host_->toast(QCoreApplication::translate("calldesk", "日志采集已关闭，已停止写入"));
         }
         refresh_diag();
         host_->refresh_all();
@@ -1214,7 +1215,7 @@ void SettingsView::build_diag_card(QWidget* parent, QVBoxLayout* root) {
         if (loading_diag_) return;
         const std::string lv = ss(diag_level_->currentData().toString());
         save_setting("diag.level", Json(lv), "diag");
-        host_->toast(QStringLiteral("调试日志级别已调整为 %1").arg(diag_level_->currentText()));
+        host_->toast(QCoreApplication::translate("calldesk", "调试日志级别已调整为 %1").arg(diag_level_->currentText()));
     });
     connect(diag_nic_, &QComboBox::currentIndexChanged, this, [this](int) {
         if (loading_diag_) return;
@@ -1229,7 +1230,7 @@ void SettingsView::build_diag_card(QWidget* parent, QVBoxLayout* root) {
         const std::string dir = ss(diag_dir_->text().trimmed());
         if (dir != ctrl_->settings().get_string("diag.dir", "")) {
             save_setting("diag.dir", Json(dir), "diag");
-            host_->toast(QStringLiteral("日志目录已更新，新日志将写入新目录"));
+            host_->toast(QCoreApplication::translate("calldesk", "日志目录已更新，新日志将写入新目录"));
             refresh_diag();
         }
     });
@@ -1246,7 +1247,7 @@ void SettingsView::build_diag_card(QWidget* parent, QVBoxLayout* root) {
             }
             if (!any) {
                 b->setChecked(true);
-                host_->toast(QStringLiteral("至少保留一个日志模块"), true);
+                host_->toast(QCoreApplication::translate("calldesk", "至少保留一个日志模块"), true);
                 return;
             }
             save_diag_modules();
@@ -1276,11 +1277,11 @@ void SettingsView::build_diag_card(QWidget* parent, QVBoxLayout* root) {
         const bool dbg_on = ctrl_->settings().get_bool("diag.debug_log", false);
         const bool sip_on = ctrl_->settings().get_bool("diag.sip_capture", false);
         if (diag_console_mode_ == QLatin1String("debug") && !dbg_on) {
-            host_->toast(QStringLiteral("当前未开启调试日志采集，无可清空内容"), true);
+            host_->toast(QCoreApplication::translate("calldesk", "当前未开启调试日志采集，无可清空内容"), true);
             return;
         }
         if (diag_console_mode_ == QLatin1String("sip") && !sip_on) {
-            host_->toast(QStringLiteral("当前未开启 SIP UDP 抓包，无可清空内容"), true);
+            host_->toast(QCoreApplication::translate("calldesk", "当前未开启 SIP UDP 抓包，无可清空内容"), true);
             return;
         }
         diag_cleared_ = true;
@@ -1302,7 +1303,7 @@ void SettingsView::export_diag_bundle() {
     const bool sip_on = s.get_bool("diag.sip_capture", false);
     const bool dbg_on = s.get_bool("diag.debug_log", false);
     if (!sip_on && !dbg_on) {
-        host_->toast(QStringLiteral("请先开启 SIP UDP 通讯日志或调试日志，再导出诊断包"), true);
+        host_->toast(QCoreApplication::translate("calldesk", "请先开启 SIP UDP 通讯日志或调试日志，再导出诊断包"), true);
         return;
     }
     diagnostics::BundleRequest req;
@@ -1310,16 +1311,16 @@ void SettingsView::export_diag_bundle() {
     req.sysinfo = collect_sysinfo(*ctrl_);
     const diagnostics::BundleResult res = ctrl_->export_diag_bundle(req);
     if (!res.ok) {
-        host_->toast(QStringLiteral("导出诊断包失败：%1")
-                         .arg(res.error.empty() ? QStringLiteral("写入文件失败") : qs(res.error)),
+        host_->toast(QCoreApplication::translate("calldesk", "导出诊断包失败：%1")
+                         .arg(res.error.empty() ? QCoreApplication::translate("calldesk", "写入文件失败") : qs(res.error)),
                      true);
         return;
     }
     const QString dir = qs(ctrl_->diag_dir());
     const QString log_part = res.log_bytes > 0
-                                 ? QStringLiteral("调试日志 %1").arg(fmt_size(res.log_bytes))
-                                 : QStringLiteral("调试日志 0 B");
-    host_->toast(QStringLiteral("诊断包已生成：%1（%2 · SIP 抓包 %3 个 · 系统信息）")
+                                 ? QCoreApplication::translate("calldesk", "调试日志 %1").arg(fmt_size(res.log_bytes))
+                                 : QCoreApplication::translate("calldesk", "调试日志 0 B");
+    host_->toast(QCoreApplication::translate("calldesk", "诊断包已生成：%1（%2 · SIP 抓包 %3 个 · 系统信息）")
                      .arg(qs(res.zip_name), log_part)
                      .arg(res.pcap_files));
     host_->open_path(QDir(dir).absolutePath());
@@ -1333,14 +1334,14 @@ void SettingsView::append_console_lines() {
     const QString cfg_dir = qs(ctrl_->diag().config().dir.empty() ? ctrl_->paths().logs_dir : ctrl_->diag().config().dir);
 
     if (debug_mode && !dbg_on) {
-        diag_log_meta_->setText(QStringLiteral("未采集"));
-        const QString text = QStringLiteral("调试日志未开启。\n开启上方「调试日志」后，SIP 信令、RTP 媒体、AI WebSocket、音频与转写等日志会实时显示在这里。");
+        diag_log_meta_->setText(QCoreApplication::translate("calldesk", "未采集"));
+        const QString text = QCoreApplication::translate("calldesk", "调试日志未开启。\n开启上方「调试日志」后，SIP 信令、RTP 媒体、AI WebSocket、音频与转写等日志会实时显示在这里。");
         if (diag_log_box_->toPlainText() != text) diag_log_box_->setPlainText(text);
         return;
     }
     if (!debug_mode && !sip_on) {
-        diag_log_meta_->setText(QStringLiteral("未采集"));
-        const QString text = QStringLiteral("SIP UDP 抓包未开启。\n开启上方「SIP UDP 通讯日志（抓包）」后，原始报文写入 sip-YYYYMMDD-HHMM.pcap（可用 Wireshark 打开），此处显示抓包期间记录的 SIP 信令摘要。");
+        diag_log_meta_->setText(QCoreApplication::translate("calldesk", "未采集"));
+        const QString text = QCoreApplication::translate("calldesk", "SIP UDP 抓包未开启。\n开启上方「SIP UDP 通讯日志（抓包）」后，原始报文写入 sip-YYYYMMDD-HHMM.pcap（可用 Wireshark 打开），此处显示抓包期间记录的 SIP 信令摘要。");
         if (diag_log_box_->toPlainText() != text) diag_log_box_->setPlainText(text);
         return;
     }
@@ -1369,34 +1370,34 @@ void SettingsView::append_console_lines() {
     if (debug_mode) {
         if (shown == 0) {
             if (diag_cleared_) {
-                diag_log_meta_->setText(QStringLiteral("显示已清空"));
-                text = QStringLiteral("显示已清空 · 新日志将继续实时追加");
+                diag_log_meta_->setText(QCoreApplication::translate("calldesk", "显示已清空"));
+                text = QCoreApplication::translate("calldesk", "显示已清空 · 新日志将继续实时追加");
             } else {
                 const QString path = qs(ctrl_->diag().current_log_path());
                 if (path.isEmpty()) {
-                    diag_log_meta_->setText(QStringLiteral("等待首条日志写入"));
-                    text = QStringLiteral("等待日志输出…（新日志将实时追加，文件：%1/calldesk-YYYYMMDD.log）").arg(cfg_dir);
+                    diag_log_meta_->setText(QCoreApplication::translate("calldesk", "等待首条日志写入"));
+                    text = QCoreApplication::translate("calldesk", "等待日志输出…（新日志将实时追加，文件：%1/calldesk-YYYYMMDD.log）").arg(cfg_dir);
                 } else {
                     const QFileInfo fi(path);
-                    diag_log_meta_->setText(QStringLiteral("%1 · 实时追加 · 等待新日志").arg(fi.fileName()));
-                    text = QStringLiteral("等待日志输出…（新日志将实时追加到 %1）").arg(fi.fileName());
+                    diag_log_meta_->setText(QCoreApplication::translate("calldesk", "%1 · 实时追加 · 等待新日志").arg(fi.fileName()));
+                    text = QCoreApplication::translate("calldesk", "等待日志输出…（新日志将实时追加到 %1）").arg(fi.fileName());
                 }
             }
         } else {
             const QString path = qs(ctrl_->diag().current_log_path());
             const QString fname = path.isEmpty() ? QStringLiteral("calldesk-YYYYMMDD.log") : QFileInfo(path).fileName();
-            diag_log_meta_->setText(QStringLiteral("%1 · 实时追加 · %2 行").arg(fname).arg(shown));
+            diag_log_meta_->setText(QCoreApplication::translate("calldesk", "%1 · 实时追加 · %2 行").arg(fname).arg(shown));
         }
     } else {
         const QString path = qs(ctrl_->pcap().current_path());
         if (path.isEmpty()) {
-            diag_log_meta_->setText(QStringLiteral("等待首个 SIP 报文…"));
-            text = QStringLiteral("抓包中：等待 SIP 报文…（原始报文写入 %1/sip-YYYYMMDD-HHMM.pcap）").arg(cfg_dir);
+            diag_log_meta_->setText(QCoreApplication::translate("calldesk", "等待首个 SIP 报文…"));
+            text = QCoreApplication::translate("calldesk", "抓包中：等待 SIP 报文…（原始报文写入 %1/sip-YYYYMMDD-HHMM.pcap）").arg(cfg_dir);
         } else {
             const QFileInfo fi(path);
-            diag_log_meta_->setText(QStringLiteral("%1 · 实时抓包 · %2 条").arg(fi.fileName()).arg(shown));
+            diag_log_meta_->setText(QCoreApplication::translate("calldesk", "%1 · 实时抓包 · %2 条").arg(fi.fileName()).arg(shown));
             if (shown == 0) {
-                text = QStringLiteral("抓包中：等待 SIP 报文…（原始报文写入 %1，可用 Wireshark 打开）").arg(path);
+                text = QCoreApplication::translate("calldesk", "抓包中：等待 SIP 报文…（原始报文写入 %1，可用 Wireshark 打开）").arg(path);
             }
         }
     }
@@ -1434,13 +1435,13 @@ void SettingsView::refresh_diag() {
     loading_diag_ = false;
 
     if (!sip_on && !dbg_on) {
-        set_chip(diag_state_, QStringLiteral("未开启"), "gray");
+        set_chip(diag_state_, QCoreApplication::translate("calldesk", "未开启"), "gray");
     } else if (sip_on && dbg_on) {
-        set_chip(diag_state_, QStringLiteral("抓包 + 调试采集中"), "green");
+        set_chip(diag_state_, QCoreApplication::translate("calldesk", "抓包 + 调试采集中"), "green");
     } else if (sip_on) {
-        set_chip(diag_state_, QStringLiteral("SIP 抓包中"), "green");
+        set_chip(diag_state_, QCoreApplication::translate("calldesk", "SIP 抓包中"), "green");
     } else {
-        set_chip(diag_state_, QStringLiteral("调试日志采集中"), "green");
+        set_chip(diag_state_, QCoreApplication::translate("calldesk", "调试日志采集中"), "green");
     }
     diag_form_->setEnabled(sip_on || dbg_on);
 
@@ -1464,22 +1465,22 @@ void SettingsView::refresh_diag() {
     if (dbg_on) {
         const QString path = qs(ctrl_->diag().current_log_path());
         if (path.isEmpty()) {
-            diag_file_->setText(QStringLiteral("等待首条日志写入"));
+            diag_file_->setText(QCoreApplication::translate("calldesk", "等待首条日志写入"));
         } else {
             const QFileInfo fi(path);
             diag_file_->setText(QStringLiteral("%1 · %2").arg(fi.fileName(), fmt_size(static_cast<uint64_t>(std::max<qint64>(0, fi.size())))));
         }
     } else {
-        diag_file_->setText(QStringLiteral("未开启"));
+        diag_file_->setText(QCoreApplication::translate("calldesk", "未开启"));
     }
     // 抓包文件
     {
         const QString path = qs(ctrl_->pcap().current_path());
         if (path.isEmpty() && !ctrl_->pcap().is_open()) {
-            diag_pcap_->setText(QStringLiteral("未开启"));
+            diag_pcap_->setText(QCoreApplication::translate("calldesk", "未开启"));
         } else {
             const QString name = path.isEmpty() ? QStringLiteral("sip-*.pcap") : QFileInfo(path).fileName();
-            diag_pcap_->setText(QStringLiteral("%1 · %2 个").arg(name).arg(ctrl_->pcap().files_created()));
+            diag_pcap_->setText(QCoreApplication::translate("calldesk", "%1 · %2 个").arg(name).arg(ctrl_->pcap().files_created()));
         }
     }
     // 最近异常
@@ -1494,7 +1495,7 @@ void SettingsView::refresh_diag() {
                 break;
             }
         }
-        diag_last_err_->setText(last.isEmpty() ? QStringLiteral("无") : last);
+        diag_last_err_->setText(last.isEmpty() ? QCoreApplication::translate("calldesk", "无") : last);
     }
     append_console_lines();
 }
@@ -1510,53 +1511,53 @@ void SettingsView::build_upd_card(QWidget* parent, QVBoxLayout* root) {
 
     auto* head = new QHBoxLayout();
     head->setSpacing(8);
-    head->addWidget(card_title(QStringLiteral("软件更新"), c));
+    head->addWidget(card_title(QCoreApplication::translate("calldesk", "软件更新"), c));
     head->addStretch(1);
-    upd_state_ = chip(QStringLiteral("已是最新版本"), "green", c);
+    upd_state_ = chip(QCoreApplication::translate("calldesk", "已是最新版本"), "green", c);
     head->addWidget(upd_state_);
     v->addLayout(head);
 
     upd_current_ = label(QStringLiteral("CallDesk AI Desktop · %1").arg(qs(version_display())), 11, 400, "#8B99AD");
-    btn_check_update_ = btn(QStringLiteral("检查更新"), "ghost", c);
+    btn_check_update_ = btn(QCoreApplication::translate("calldesk", "检查更新"), "ghost", c);
     btn_check_update_->setFixedHeight(32);
     btn_check_update_->setFocusPolicy(Qt::NoFocus);
     upd_auto_ = new Switch(c);
     upd_auto_install_ = new Switch(c);
     upd_freq_ = mini_combo(c, 190);
-    upd_freq_->addItem(QStringLiteral("每天一次（推荐）"), QStringLiteral("daily"));
-    upd_freq_->addItem(QStringLiteral("每 6 小时"), QStringLiteral("6h"));
-    upd_freq_->addItem(QStringLiteral("每周一次"), QStringLiteral("weekly"));
-    upd_freq_->addItem(QStringLiteral("仅启动时检查"), QStringLiteral("on_start"));
+    upd_freq_->addItem(QCoreApplication::translate("calldesk", "每天一次（推荐）"), QStringLiteral("daily"));
+    upd_freq_->addItem(QCoreApplication::translate("calldesk", "每 6 小时"), QStringLiteral("6h"));
+    upd_freq_->addItem(QCoreApplication::translate("calldesk", "每周一次"), QStringLiteral("weekly"));
+    upd_freq_->addItem(QCoreApplication::translate("calldesk", "仅启动时检查"), QStringLiteral("on_start"));
     upd_channel_ = mini_combo(c, 190);
-    upd_channel_->addItem(QStringLiteral("稳定版（推荐）"), QStringLiteral("stable"));
-    upd_channel_->addItem(QStringLiteral("候选版（抢先体验）"), QStringLiteral("candidate"));
-    upd_channel_->addItem(QStringLiteral("固定版本（不自动升级）"), QStringLiteral("pinned"));
+    upd_channel_->addItem(QCoreApplication::translate("calldesk", "稳定版（推荐）"), QStringLiteral("stable"));
+    upd_channel_->addItem(QCoreApplication::translate("calldesk", "候选版（抢先体验）"), QStringLiteral("candidate"));
+    upd_channel_->addItem(QCoreApplication::translate("calldesk", "固定版本（不自动升级）"), QStringLiteral("pinned"));
     upd_install_mode_ = mini_combo(c, 190);
-    upd_install_mode_->addItem(QStringLiteral("静默安装，下次启动生效"), QStringLiteral("silent_next_launch"));
-    upd_install_mode_->addItem(QStringLiteral("下载完成后提示安装"), QStringLiteral("prompt"));
-    upd_install_mode_->addItem(QStringLiteral("仅提示新版本，手动更新"), QStringLiteral("notify_only"));
-    upd_last_ = label(QStringLiteral("上次检查：—"), 11, 400, "#8B99AD");
+    upd_install_mode_->addItem(QCoreApplication::translate("calldesk", "静默安装，下次启动生效"), QStringLiteral("silent_next_launch"));
+    upd_install_mode_->addItem(QCoreApplication::translate("calldesk", "下载完成后提示安装"), QStringLiteral("prompt"));
+    upd_install_mode_->addItem(QCoreApplication::translate("calldesk", "仅提示新版本，手动更新"), QStringLiteral("notify_only"));
+    upd_last_ = label(QCoreApplication::translate("calldesk", "上次检查：—"), 11, 400, "#8B99AD");
     upd_last_->setWordWrap(true);
 
     auto* g = new QGridLayout();
     g->setHorizontalSpacing(30);
     g->setVerticalSpacing(2);
-    g->addWidget(set_field_lbl(QStringLiteral("当前版本"), upd_current_, btn_check_update_, c), 0, 0);
-    g->addWidget(set_field_lbl(QStringLiteral("自动检查更新"),
-                               label(QStringLiteral("后台定时检查新版本，不中断通话与来电监听"), 11, 400, "#8B99AD"),
+    g->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "当前版本"), upd_current_, btn_check_update_, c), 0, 0);
+    g->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "自动检查更新"),
+                               label(QCoreApplication::translate("calldesk", "后台定时检查新版本，不中断通话与来电监听"), 11, 400, "#8B99AD"),
                                upd_auto_, c),
                  0, 1);
-    g->addWidget(set_field_lbl(QStringLiteral("检查频率"), upd_last_, upd_freq_, c), 1, 0);
-    g->addWidget(set_field_lbl(QStringLiteral("更新通道"),
-                               label(QStringLiteral("稳定版经过完整回归验证，推荐生产使用"), 11, 400, "#8B99AD"),
+    g->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "检查频率"), upd_last_, upd_freq_, c), 1, 0);
+    g->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "更新通道"),
+                               label(QCoreApplication::translate("calldesk", "稳定版经过完整回归验证，推荐生产使用"), 11, 400, "#8B99AD"),
                                upd_channel_, c),
                  1, 1);
-    g->addWidget(set_field_lbl(QStringLiteral("发现新版本自动更新"),
-                               label(QStringLiteral("自动下载并安装更新包；通话中暂停，结束后继续"), 11, 400, "#8B99AD"),
+    g->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "发现新版本自动更新"),
+                               label(QCoreApplication::translate("calldesk", "自动下载并安装更新包；通话中暂停，结束后继续"), 11, 400, "#8B99AD"),
                                upd_auto_install_, c),
                  2, 0);
-    g->addWidget(set_field_lbl(QStringLiteral("自动更新安装方式"),
-                               label(QStringLiteral("安装完成后在下次启动时生效"), 11, 400, "#8B99AD"),
+    g->addWidget(set_field_lbl(QCoreApplication::translate("calldesk", "自动更新安装方式"),
+                               label(QCoreApplication::translate("calldesk", "安装完成后在下次启动时生效"), 11, 400, "#8B99AD"),
                                upd_install_mode_, c),
                  2, 1);
     g->setColumnStretch(0, 1);
@@ -1568,23 +1569,23 @@ void SettingsView::build_upd_card(QWidget* parent, QVBoxLayout* root) {
     // 信号
     connect(btn_check_update_, &QPushButton::clicked, this, [this]() {
         if (!ctrl_->updater()) {
-            host_->toast(QStringLiteral("更新器不可用"), true);
+            host_->toast(QCoreApplication::translate("calldesk", "更新器不可用"), true);
             return;
         }
         const int64_t now = QDateTime::currentMSecsSinceEpoch();
         ctrl_->updater()->check_now(now);
         const updater::UpdateStats st = ctrl_->updater()->stats(now);
         if (!st.last_error.empty()) {
-            host_->toast(QStringLiteral("检查更新失败：%1").arg(upd_err_text(st.last_error)), true);
+            host_->toast(QCoreApplication::translate("calldesk", "检查更新失败：%1").arg(upd_err_text(st.last_error)), true);
         } else if (!st.state.empty()) {
-            host_->toast(QStringLiteral("已领取更新任务：目标版本 v%1").arg(qs(st.target_version)));
+            host_->toast(QCoreApplication::translate("calldesk", "已领取更新任务：目标版本 v%1").arg(qs(st.target_version)));
         } else {
             const QString channel = ctrl_->settings().get_string("updater.channel", "stable") == "candidate"
-                                        ? QStringLiteral("候选版")
+                                        ? QCoreApplication::translate("calldesk", "候选版")
                                         : (ctrl_->settings().get_string("updater.channel", "stable") == "pinned"
-                                               ? QStringLiteral("固定版本")
-                                               : QStringLiteral("稳定版"));
-            host_->toast(QStringLiteral("检查完成：当前已是最新版本（v%1 · %2）").arg(qs(build_info().version), channel));
+                                               ? QCoreApplication::translate("calldesk", "固定版本")
+                                               : QCoreApplication::translate("calldesk", "稳定版"));
+            host_->toast(QCoreApplication::translate("calldesk", "检查完成：当前已是最新版本（v%1 · %2）").arg(qs(build_info().version), channel));
         }
         refresh_upd();
         host_->refresh_all();
@@ -1625,17 +1626,17 @@ void SettingsView::refresh_upd() {
     upd_current_->setText(QStringLiteral("CallDesk AI Desktop · %1").arg(qs(version_display())));
 
     if (!ctrl_->updater()) {
-        set_chip(upd_state_, QStringLiteral("更新器不可用"), "gray");
-        upd_last_->setText(QStringLiteral("上次检查：—"));
+        set_chip(upd_state_, QCoreApplication::translate("calldesk", "更新器不可用"), "gray");
+        upd_last_->setText(QCoreApplication::translate("calldesk", "上次检查：—"));
         return;
     }
     const updater::UpdateStats st = ctrl_->updater()->stats(now);
     if (st.last_poll_at_ms > 0) {
-        QString t = QStringLiteral("上次检查：%1").arg(fmt_record_time(st.last_poll_at_ms, now));
-        if (st.next_poll_at_ms > now) t += QStringLiteral(" · 下次 %1").arg(fmt_record_time(st.next_poll_at_ms, now));
+        QString t = QCoreApplication::translate("calldesk", "上次检查：%1").arg(fmt_record_time(st.last_poll_at_ms, now));
+        if (st.next_poll_at_ms > now) t += QCoreApplication::translate("calldesk", " · 下次 %1").arg(fmt_record_time(st.next_poll_at_ms, now));
         upd_last_->setText(t);
     } else {
-        upd_last_->setText(QStringLiteral("上次检查：—"));
+        upd_last_->setText(QCoreApplication::translate("calldesk", "上次检查：—"));
     }
 
     QString text;
@@ -1648,41 +1649,41 @@ void SettingsView::refresh_upd() {
     };
     if (!state.empty()) {
         if (state == "accepted") {
-            text = QStringLiteral("已接受更新任务");
+            text = QCoreApplication::translate("calldesk", "已接受更新任务");
             kind = "blue";
         } else if (state == "prepared") {
-            text = QStringLiteral("更新包已校验，等待安装");
+            text = QCoreApplication::translate("calldesk", "更新包已校验，等待安装");
             kind = "blue";
         } else if (state == "downloading") {
-            text = QStringLiteral("正在下载更新…");
+            text = QCoreApplication::translate("calldesk", "正在下载更新…");
             kind = "blue";
         } else if (state == "draining") {
-            text = QStringLiteral("等待通话结束（排空）…");
+            text = QCoreApplication::translate("calldesk", "等待通话结束（排空）…");
             kind = "amber";
         } else if (state == "installing" || state == "verifying") {
-            text = QStringLiteral("正在安装并校验更新…");
+            text = QCoreApplication::translate("calldesk", "正在安装并校验更新…");
             kind = "blue";
         } else if (state == "rolling_back") {
-            text = with_reason(QStringLiteral("安装失败，正在回滚"));
+            text = with_reason(QCoreApplication::translate("calldesk", "安装失败，正在回滚"));
             kind = "red";
         } else if (state == "completed") {
-            text = QStringLiteral("更新完成，下次启动生效");
+            text = QCoreApplication::translate("calldesk", "更新完成，下次启动生效");
             kind = "green";
         } else if (state == "failed") {
-            text = with_reason(QStringLiteral("更新失败"));
+            text = with_reason(QCoreApplication::translate("calldesk", "更新失败"));
             kind = "red";
         } else {
             text = qs(state);
             kind = "amber";
         }
     } else if (!st.last_error.empty()) {
-        text = QStringLiteral("检查失败：%1").arg(upd_err_text(st.last_error));
+        text = QCoreApplication::translate("calldesk", "检查失败：%1").arg(upd_err_text(st.last_error));
         kind = "amber";
     } else if (!st.initialized) {
-        text = QStringLiteral("更新器未初始化");
+        text = QCoreApplication::translate("calldesk", "更新器未初始化");
         kind = "gray";
     } else {
-        text = QStringLiteral("已是最新版本");
+        text = QCoreApplication::translate("calldesk", "已是最新版本");
         kind = "green";
     }
     set_chip(upd_state_, text, kind);
@@ -1713,10 +1714,10 @@ void SettingsView::refresh_audio_devices() {
         speaker_->clear();
         for (const auto& d : devs) {
             if (d.has_input) {
-                mic_->addItem(d.is_default ? QStringLiteral("系统默认输入设备") : qs(d.name), qs(d.id));
+                mic_->addItem(d.is_default ? QCoreApplication::translate("calldesk", "系统默认输入设备") : qs(d.name), qs(d.id));
             }
             if (d.has_output) {
-                speaker_->addItem(d.is_default ? QStringLiteral("系统默认输出设备") : qs(d.name), qs(d.id));
+                speaker_->addItem(d.is_default ? QCoreApplication::translate("calldesk", "系统默认输出设备") : qs(d.name), qs(d.id));
             }
         }
         // 已保存设备不在当前列表（热插拔移除/换机）：回退系统默认并同步设置
@@ -1751,15 +1752,15 @@ void SettingsView::on_audio_test_btn() {
     if (ctrl_->audio_test_result().state == sip::AudioTestState::Running) return;
     if (!ctrl_->start_audio_test(3000)) {
         const auto r = ctrl_->audio_test_result();
-        host_->toast(r.error.empty() ? QStringLiteral("无法启动音频设备自检")
-                                     : QStringLiteral("设备自检失败：%1").arg(qs(r.error)),
+        host_->toast(r.error.empty() ? QCoreApplication::translate("calldesk", "无法启动音频设备自检")
+                                     : QCoreApplication::translate("calldesk", "设备自检失败：%1").arg(qs(r.error)),
                      true);
         return;
     }
     audio_test_polling_ = true;
     btn_audio_test_->setEnabled(false);
-    btn_audio_test_->setText(QStringLiteral("测试中…"));
-    host_->toast(QStringLiteral("已启动音频设备自检：扬声器 → 麦克风（约 3 秒）"));
+    btn_audio_test_->setText(QCoreApplication::translate("calldesk", "测试中…"));
+    host_->toast(QCoreApplication::translate("calldesk", "已启动音频设备自检：扬声器 → 麦克风（约 3 秒）"));
     auto* timer = new QTimer(this);
     timer->setInterval(120);
     connect(timer, &QTimer::timeout, this, [this, timer]() {
@@ -1770,23 +1771,23 @@ void SettingsView::on_audio_test_btn() {
         audio_test_polling_ = false;
         if (btn_audio_test_) {
             btn_audio_test_->setEnabled(true);
-            btn_audio_test_->setText(QStringLiteral("测试设备"));
+            btn_audio_test_->setText(QCoreApplication::translate("calldesk", "测试设备"));
         }
         if (r.state == sip::AudioTestState::Done) {
             if (r.input_level_permille >= 0) {
                 const int pct = r.input_level_permille / 10;
                 if (pct < 3) {
-                    host_->toast(QStringLiteral("设备自检完成：未检测到明显麦克风输入（%1%），请检查输入设备或静音键")
+                    host_->toast(QCoreApplication::translate("calldesk", "设备自检完成：未检测到明显麦克风输入（%1%），请检查输入设备或静音键")
                                      .arg(pct),
                                  true);
                 } else {
-                    host_->toast(QStringLiteral("设备自检完成：输入电平 %1%，已通过扬声器播放测试音").arg(pct));
+                    host_->toast(QCoreApplication::translate("calldesk", "设备自检完成：输入电平 %1%，已通过扬声器播放测试音").arg(pct));
                 }
             } else {
-                host_->toast(QStringLiteral("设备自检完成，但未采集到麦克风音频（请检查输入设备）"), true);
+                host_->toast(QCoreApplication::translate("calldesk", "设备自检完成，但未采集到麦克风音频（请检查输入设备）"), true);
             }
         } else {
-            host_->toast(QStringLiteral("设备自检失败：%1").arg(r.error.empty() ? QStringLiteral("未知错误")
+            host_->toast(QCoreApplication::translate("calldesk", "设备自检失败：%1").arg(r.error.empty() ? QCoreApplication::translate("calldesk", "未知错误")
                                                                               : qs(r.error)),
                          true);
         }
@@ -1809,7 +1810,7 @@ void SettingsView::refresh_basics() {
         if (vol < 0) vol = 0;
         if (vol > 100) vol = 100;
         volume_->setValue(vol);
-        if (volume_label_) volume_label_->setText(QStringLiteral("当前 %1%").arg(vol));
+        if (volume_label_) volume_label_->setText(QCoreApplication::translate("calldesk", "当前 %1%").arg(vol));
     }
     aec_->set_checked_silent(s.get_bool("audio.aec", true));
     ai_ns_->set_checked_silent(s.get_bool("audio.ai_ns", true));
@@ -1854,7 +1855,7 @@ void SettingsView::refresh() {
 void SettingsView::save_setting(const std::string& key, const Json& value, const std::string& section) {
     std::string err;
     if (!ctrl_->settings().set(key, value, &err)) {
-        host_->toast(QStringLiteral("保存设置失败：%1").arg(qs(err)), true);
+        host_->toast(QCoreApplication::translate("calldesk", "保存设置失败：%1").arg(qs(err)), true);
         return;
     }
     ctrl_->on_settings_changed(section);
