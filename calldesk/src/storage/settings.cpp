@@ -74,11 +74,7 @@ Json SettingsStore::defaults() {
     ai["sample_rate_up"] = 16000;
     ai["sample_rate_down"] = 8000;
     ai["frame_ms"] = 20;
-    ai["voice"] = "xiaoqing";
-    ai["lang"] = "zh-CN";
     ai["welcome"] = "您好，这里是云栖客服中心，请问有什么可以帮您？";
-    ai["barge_sensitivity"] = 55;
-    ai["barge_action"] = "listen";
     ai["max_concurrency"] = 20;
     ai["auto_answer_incoming"] = true;
     ai["allow_human_takeover"] = true;

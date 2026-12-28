@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // AI 接入：服务状态 Hero / 连接生命周期 / 自动策略（转人工目标、兜底号码、触发条件）/ RTVI 事件说明 /
-// 语音与应答 / 适配器连接配置（地址、Agent ID、API Key、采样率、帧长）
+// 适配器连接配置（地址、Agent ID、API Key、采样率、帧长）
 #include <QAbstractButton>
 #include <QComboBox>
 #include <QDateTime>
@@ -14,8 +14,6 @@
 #include <QRegularExpression>
 #include <QScrollArea>
 #include <QSignalBlocker>
-#include <QSlider>
-#include <QSpinBox>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -461,95 +459,6 @@ AiView::AiView(AppController* ctrl, UiHost* host, QWidget* parent)
     }
     left_col->addStretch(1);
 
-    // ================= 右列：语音与应答 =================
-    {
-        auto* c = card(content);
-        auto* v = new QVBoxLayout(c);
-        v->setContentsMargins(18, 16, 18, 16);
-        v->setSpacing(10);
-        auto* h = new QHBoxLayout();
-        h->addWidget(label(QStringLiteral("语音与应答"), 13, 600, "#16233A", c));
-        h->addStretch(1);
-        h->addWidget(label(QStringLiteral("全局默认，可按线路覆盖"), 11, 400, "#8B99AD", c));
-        v->addLayout(h);
-
-        auto* g = new QGridLayout();
-        g->setHorizontalSpacing(14);
-        g->setVerticalSpacing(12);
-        voice_ = new QComboBox(c);
-        voice_->addItem(QStringLiteral("晓晴 · 温和女声"), QStringLiteral("xiaoqing"));
-        voice_->addItem(QStringLiteral("云舟 · 沉稳男声"), QStringLiteral("yunzhou"));
-        voice_->addItem(QStringLiteral("小栖 · 亲切女声"), QStringLiteral("xiaoqi"));
-        lang_ = new QComboBox(c);
-        lang_->addItem(QStringLiteral("普通话（自动中英混识）"), QStringLiteral("zh-CN"));
-        lang_->addItem(QStringLiteral("粤语"), QStringLiteral("yue-HK"));
-        lang_->addItem(QStringLiteral("English"), QStringLiteral("en-US"));
-        welcome_ = new QLineEdit(c);
-        welcome_->setMaxLength(160);
-        welcome_->setPlaceholderText(QStringLiteral("AI 接听后首句播报"));
-        barge_ = new QComboBox(c);
-        barge_->addItem(QStringLiteral("停止播报并继续聆听"), QStringLiteral("listen"));
-        barge_->addItem(QStringLiteral("停止播报并转人工"), QStringLiteral("to_human"));
-        max_conc_ = new QSpinBox(c);
-        max_conc_->setRange(1, 50);
-        max_conc_->setValue(20);
-
-        g->addWidget(form_field(QStringLiteral("AI 音色"), voice_, QString(), c), 0, 0);
-        g->addWidget(form_field(QStringLiteral("识别语言"), lang_, QString(), c), 0, 1);
-        g->addWidget(form_field(QStringLiteral("欢迎语（AI 接听后首句播报）"), welcome_, QString(), c), 1, 0, 1, 2);
-
-        auto* sens = new QWidget(c);
-        auto* sv = new QVBoxLayout(sens);
-        sv->setContentsMargins(0, 0, 0, 0);
-        sv->setSpacing(5);
-        sv->addWidget(label(QStringLiteral("打断灵敏度"), 11, 500, "#5C6D85", sens));
-        auto* sh = new QHBoxLayout();
-        sh->setSpacing(10);
-        sh->addWidget(label(QStringLiteral("迟钝"), 11, 400, "#8B99AD", sens));
-        sensitivity_ = new QSlider(Qt::Horizontal, sens);
-        sensitivity_->setRange(0, 100);
-        sensitivity_->setValue(55);
-        sensitivity_->setFocusPolicy(Qt::StrongFocus);
-        sh->addWidget(sensitivity_, 1);
-        sh->addWidget(label(QStringLiteral("灵敏"), 11, 400, "#8B99AD", sens));
-        sensitivity_label_ = label(QStringLiteral("中等"), 11, 500, "#4A5C76", sens);
-        sensitivity_label_->setFixedWidth(52);
-        sensitivity_label_->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        sh->addWidget(sensitivity_label_);
-        sv->addLayout(sh);
-        g->addWidget(sens, 2, 0, 1, 2);
-
-        g->addWidget(form_field(QStringLiteral("被打断后处理"), barge_, QString(), c), 3, 0);
-        g->addWidget(form_field(QStringLiteral("AI 并发会话上限"), max_conc_, QString(), c), 3, 1);
-        g->setColumnStretch(0, 1);
-        g->setColumnStretch(1, 1);
-        v->addLayout(g);
-
-        auto* btns = new QHBoxLayout();
-        btns->setSpacing(8);
-        btns->addStretch(1);
-        auto* preview_btn = btn(QStringLiteral("试听语音"), "ghost", c);
-        preview_btn->setFocusPolicy(Qt::NoFocus);
-        auto* save_btn = btn(QStringLiteral("保存设置"), "ai", c);
-        save_btn->setFocusPolicy(Qt::NoFocus);
-        btns->addWidget(preview_btn);
-        btns->addWidget(save_btn);
-        v->addLayout(btns);
-
-        connect(sensitivity_, &QSlider::valueChanged, this, [this](int v) {
-            if (!sensitivity_label_) return;
-            sensitivity_label_->setText(v <= 35 ? QStringLiteral("迟钝")
-                                                : (v <= 70 ? QStringLiteral("中等") : QStringLiteral("灵敏")));
-        });
-        connect(preview_btn, &QPushButton::clicked, this, [this]() {
-            test_toast_pending_ = true;
-            ctrl_->begin_ai_preview();
-            poll_test();
-        });
-        connect(save_btn, &QPushButton::clicked, this, [this]() { save_voice(); });
-        right_col->addWidget(c);
-    }
-
     // ================= 右列：适配器连接 =================
     {
         auto* c = card(content);
@@ -817,21 +726,6 @@ void AiView::refresh_policy() {
     const std::string stored_fb = s.get_string("ai.handover_fallback", "13800176600");
     fallback_->setText(qs(format_dial_display(stored_fb)));
 
-    select_data(voice_, qs(s.get_string("ai.voice", "xiaoqing")));
-    select_data(lang_, qs(s.get_string("ai.lang", "zh-CN")));
-    welcome_->setText(qs(s.get_string("ai.welcome", "")));
-    int sens = s.get_int("ai.barge_sensitivity", 55);
-    if (sens < 0) sens = 0;
-    if (sens > 100) sens = 100;
-    sensitivity_->setValue(sens);
-    sensitivity_label_->setText(sens <= 35 ? QStringLiteral("迟钝")
-                                           : (sens <= 70 ? QStringLiteral("中等") : QStringLiteral("灵敏")));
-    select_data(barge_, qs(s.get_string("ai.barge_action", "listen")));
-    int mc = s.get_int("ai.max_concurrency", 20);
-    if (mc < 1) mc = 1;
-    if (mc > 50) mc = 50;
-    max_conc_->setValue(mc);
-
     endpoint_->setText(qs(s.get_string("ai.endpoint", "")));
     endpoint_->setCursorPosition(0);
     agent_->setText(qs(s.get_string("ai.agent_id", "")));
@@ -896,31 +790,6 @@ bool AiView::save_connection(bool announce) {
     refresh_hero();
     if (announce) host_->toast(QStringLiteral("AI 连接配置已保存，下次通话建连时生效"));
     return true;
-}
-
-void AiView::save_voice() {
-    SettingsStore& s = ctrl_->settings();
-    const int sens = sensitivity_->value();
-    int mc = max_conc_->value();
-    const int clamped = rules::clamp_max_concurrency(mc);
-    if (clamped != mc) {
-        mc = clamped;
-        max_conc_->setValue(mc);
-    }
-    std::string err;
-    const bool ok = s.set("ai.voice", Json(ss(voice_->currentData().toString())), &err) &&
-                    s.set("ai.lang", Json(ss(lang_->currentData().toString())), &err) &&
-                    s.set("ai.welcome", Json(ss(welcome_->text().trimmed())), &err) &&
-                    s.set("ai.barge_sensitivity", Json(sens), &err) &&
-                    s.set("ai.barge_action", Json(ss(barge_->currentData().toString())), &err) &&
-                    s.set("ai.max_concurrency", Json(mc), &err);
-    if (!ok) {
-        host_->toast(QStringLiteral("保存 AI 设置失败：%1").arg(qs(err)), true);
-        return;
-    }
-    ctrl_->on_settings_changed("ai");
-    host_->toast(QStringLiteral("AI 语音与应答设置已保存"));
-    host_->refresh_all();
 }
 
 void AiView::on_fallback_edited() {

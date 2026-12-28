@@ -42,7 +42,7 @@ TEST(database_open_migrate_and_persist) {
         CHECK_EQ(s.get_string("ai.agent_id"),
                  std::string("11111111-2222-4333-8444-555555555555"));
         // 默认值仍在（深合并）
-        CHECK_EQ(s.get_string("ai.voice"), std::string("xiaoqing"));
+        CHECK_EQ(s.get_string("ai.welcome"), std::string("您好，这里是云栖客服中心，请问有什么可以帮您？"));
         CHECK_EQ(s.get_string("ai.handover_target"), std::string("8005"));
     }
     std::remove(path.c_str());

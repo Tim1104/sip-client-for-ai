@@ -1571,39 +1571,6 @@ mark{background:#FFF0BF;color:#5C4700;padding:0 2px;border-radius:3px}
 
             <div class="side-stack">
               <div class="card card-pad">
-                <div class="card-h"><div class="card-title"><svg class="ic"><use href="#i-sparkle"/></svg>语音与应答</div><span class="card-sub">全局默认，可按线路覆盖</span></div>
-                <div class="fgrid" style="margin-top:2px">
-                  <div class="field"><label for="aiVoice">AI 音色</label>
-                    <select class="select" id="aiVoice"><option>晓晴 · 温和女声</option><option>云舟 · 沉稳男声</option><option>小栖 · 亲切女声</option></select>
-                  </div>
-                  <div class="field"><label for="aiLang">识别语言</label>
-                    <select class="select" id="aiLang"><option>普通话（自动中英混识）</option><option>粤语</option><option>English</option></select>
-                  </div>
-                  <div class="field full"><label for="aiWelcome">欢迎语（AI 接听后首句播报）</label>
-                    <input class="input" id="aiWelcome" value="您好，这里是云栖客服中心，请问有什么可以帮您？">
-                  </div>
-                  <div class="field full"><label>打断灵敏度</label>
-                    <div class="slider-row">
-                      <span class="muted" style="font-size:11px">迟钝</span>
-                      <input type="range" min="0" max="100" value="55" aria-label="打断灵敏度">
-                      <span class="muted" style="font-size:11px">灵敏</span>
-                      <span class="val">中等</span>
-                    </div>
-                  </div>
-                  <div class="field"><label for="aiBarge">被打断后处理</label>
-                    <select class="select" id="aiBarge"><option>停止播报并继续聆听</option><option>停止播报并转人工</option></select>
-                  </div>
-                  <div class="field"><label for="aiMaxConc">AI 并发会话上限</label>
-                    <input class="input" id="aiMaxConc" value="20">
-                  </div>
-                </div>
-                <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
-                  <button type="button" class="btn btn-ghost" data-toast="测试通话已发起：AI 语音回复正常（延迟 186ms）"><svg class="ic"><use href="#i-play"/></svg>试听语音</button>
-                  <button type="button" class="btn btn-ai" data-toast="AI 语音与应答设置已保存"><svg class="ic"><use href="#i-check"/></svg>保存设置</button>
-                </div>
-              </div>
-
-              <div class="card card-pad">
                 <div class="card-h"><div class="card-title"><svg class="ic"><use href="#i-link"/></svg>适配器连接</div><span class="chip purple">Pipecat Realtime</span></div>
                 <div class="fgrid" style="margin-top:2px">
                   <div class="field full"><label for="aiEndpoint">AI 接入地址</label>
@@ -2339,7 +2306,7 @@ mark{background:#FFF0BF;color:#5C4700;padding:0 2px;border-radius:3px}
         : '收到来电并应答时才建立 WebSocket，挂断或转接后自动断开';
     }
 
-    const maxConc = ($('#aiMaxConc') && $('#aiMaxConc').value.trim()) || '20';
+    const maxConc = '20';
     $('#aiKpiConn').textContent = (connected || testing) ? '1' : '0';
     $('#aiKpiSess').textContent = (connected ? '1' : '0') + ' / ' + maxConc;
 
@@ -2395,7 +2362,6 @@ mark{background:#FFF0BF;color:#5C4700;padding:0 2px;border-radius:3px}
     toast('AI 连接配置已保存，下次通话建连时生效');
   });
   ['aiEndpoint', 'aiAgentId'].forEach(id => $('#' + id).addEventListener('input', syncAiHero));
-  $('#aiMaxConc').addEventListener('input', renderAiState);
   syncAiHero();
 
   function stopCallTimers(){

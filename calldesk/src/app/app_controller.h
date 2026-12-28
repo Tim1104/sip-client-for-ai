@@ -136,10 +136,7 @@ public:
     std::string ai_test_message() const { return ai_test_message_; }
     int ai_test_elapsed_ms() const { return ai_test_elapsed_ms_; }
     bool ai_test_bot_ready_missing() const { return ai_test_bot_ready_missing_; }
-    // 试听语音（与测试连接同一握手，但 Toast 文案不同）
-    void begin_ai_preview() { ai_test_from_preview_ = true; begin_ai_test(); }
-    bool ai_test_from_preview() const { return ai_test_from_preview_; }
-    void clear_ai_test() { ai_test_state_ = AiTestState::Idle; ai_test_from_preview_ = false; }
+    void clear_ai_test() { ai_test_state_ = AiTestState::Idle; }
 
     // 当前通话的实时转写分段（AI 接入期间累计；通话结束后清空）
     const std::vector<TranscriptSegment>& current_segments() const { return segments_; }
@@ -268,7 +265,6 @@ private:
     std::string ai_test_message_;
     int ai_test_elapsed_ms_ = 0;
     bool ai_test_bot_ready_missing_ = false;
-    bool ai_test_from_preview_ = false;
 };
 
 }  // namespace calldesk

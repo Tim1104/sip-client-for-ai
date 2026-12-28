@@ -458,7 +458,6 @@ private:
     bool save_connection(bool announce);
     void poll_test();
     void on_fallback_edited();
-    void save_voice();
     AppController* ctrl_;
     UiHost* host_;
     // Hero
@@ -485,14 +484,6 @@ private:
     QLineEdit* fallback_ = nullptr;
     QList<QPushButton*> triggers_;
     Switch* sw_prompt_ = nullptr;
-    // 语音
-    QComboBox* voice_ = nullptr;
-    QComboBox* lang_ = nullptr;
-    QLineEdit* welcome_ = nullptr;
-    QSlider* sensitivity_ = nullptr;
-    QLabel* sensitivity_label_ = nullptr;
-    QComboBox* barge_ = nullptr;
-    QSpinBox* max_conc_ = nullptr;
     // 适配器
     QLineEdit* endpoint_ = nullptr;
     QLineEdit* agent_ = nullptr;

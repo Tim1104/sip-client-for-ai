@@ -404,14 +404,10 @@ void AppController::tick() {
             ai_test_state_ = AiTestState::Succeeded;
             char buf[96];
             std::snprintf(buf, sizeof(buf), "%.2f", static_cast<double>(elapsed) / 1000.0);
-            const std::string prefix = ai_test_from_preview_ ? "试听语音：" : "测试连接成功（握手 ";
-            ai_test_message_ = ai_test_from_preview_
-                                   ? std::string("试听语音：AI 语音回复正常（握手 ") + buf + "s，已自动断开）"
-                                   : std::string("测试连接成功（握手 ") + buf + "s）" +
-                                         (ai_test_bot_ready_missing_
-                                              ? "，未收到 bot-ready，已按可用处理，空闲状态已自动断开"
-                                              : "，空闲状态已自动断开");
-            (void)prefix;
+            ai_test_message_ = std::string("测试连接成功（握手 ") + buf + "s）" +
+                               (ai_test_bot_ready_missing_
+                                    ? "，未收到 bot-ready，已按可用处理，空闲状态已自动断开"
+                                    : "，空闲状态已自动断开");
         } else if (ai_test_session_->state() == ai::AiSessionState::Closed ||
                    ai_test_session_->state() == ai::AiSessionState::Idle) {
             const std::string reason =
@@ -899,8 +895,6 @@ bool AppController::recording_active_for_call(const std::string& call_id) const 
 }
 
 void AppController::begin_ai_test() {
-    const bool from_preview = ai_test_from_preview_;
-    (void)from_preview;
     ai_test_state_ = AiTestState::Idle;
     ai_test_message_.clear();
     ai_test_elapsed_ms_ = 0;
