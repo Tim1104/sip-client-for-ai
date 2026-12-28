@@ -34,7 +34,8 @@ Validation validate_api_key(const std::string& api_key);
 Validation validate_telemetry_url(const std::string& url);
 
 // ---- 转人工策略 ----
-// 兜底号码：去空白后 ^\+?\d{5,20}$
+// 兜底号码：宽松校验（手机号/香港或国际区号/内部 SIP 号码均可），
+// 去空白后非空，且仅含数字、字母及 + * # . - ( ) @ : 等字符。
 Validation validate_fallback_phone(const std::string& raw);
 
 // 触发条件：取值 ask | low | timeout | barge，至少保留 1 个

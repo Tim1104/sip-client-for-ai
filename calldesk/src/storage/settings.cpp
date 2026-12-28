@@ -60,7 +60,7 @@ Json SettingsStore::defaults() {
     telemetry["instance_id"] = "";
     telemetry["heartbeat_interval_sec"] = 30;
     telemetry["report_interval_sec"] = 60;
-    telemetry["node_label"] = "上海客服中心 · 坐席 8001";
+    telemetry["node_label"] = "";
     telemetry["report_version"] = true;
     telemetry["accept_remote_config"] = true;
     telemetry["allow_remote_update"] = true;

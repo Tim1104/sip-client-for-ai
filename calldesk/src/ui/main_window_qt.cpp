@@ -206,23 +206,23 @@ QWidget* MainWindow::build_sidebar() {
     add_nav("settings", QCoreApplication::translate("calldesk", "设置"));
     v->addStretch(1);
 
-    // 底部坐席信息
+    // 底部坐席信息（由 refresh_shell 依据默认外呼账号动态填充）
     auto* me = new QWidget(side);
     auto* mh = new QHBoxLayout(me);
     mh->setContentsMargins(6, 0, 4, 0);
     mh->setSpacing(8);
-    auto* av = new Avatar(QCoreApplication::translate("calldesk", "林"), 30, me);
-    av->set_colors(QColor("#2B3D57"), QColor("#DDE7F4"));
-    mh->addWidget(av);
+    me_avatar_ = new Avatar(QCoreApplication::translate("calldesk", "座"), 30, me);
+    me_avatar_->set_colors(QColor("#2B3D57"), QColor("#DDE7F4"));
+    mh->addWidget(me_avatar_);
     auto* mtxt = new QVBoxLayout();
     mtxt->setContentsMargins(0, 0, 0, 0);
     mtxt->setSpacing(0);
-    auto* mname = new QLabel(QCoreApplication::translate("calldesk", "林晓雨"), me);
-    mname->setStyleSheet("color:#E6EEF9; font-size:12.5px; font-weight:600; background:transparent;");
-    auto* mrole = new QLabel(QCoreApplication::translate("calldesk", "坐席 · 8001"), me);
-    mrole->setStyleSheet("color:#8FA2BA; font-size:10.5px; background:transparent;");
-    mtxt->addWidget(mname);
-    mtxt->addWidget(mrole);
+    me_name_ = new QLabel(QCoreApplication::translate("calldesk", "未配置线路"), me);
+    me_name_->setStyleSheet("color:#E6EEF9; font-size:12.5px; font-weight:600; background:transparent;");
+    me_role_ = new QLabel(QCoreApplication::translate("calldesk", "坐席 · —"), me);
+    me_role_->setStyleSheet("color:#8FA2BA; font-size:10.5px; background:transparent;");
+    mtxt->addWidget(me_name_);
+    mtxt->addWidget(me_role_);
     mh->addLayout(mtxt);
     mh->addStretch(1);
     me_state_ = new QLabel(QCoreApplication::translate("calldesk", "● 空闲"), me);
@@ -408,6 +408,24 @@ void MainWindow::refresh_shell() {
     }
     if (ai_pill_->text() != ai_text) ai_pill_->setText(ai_text);
     if (ai_pill_->property("ai").toBool() != ai_on) set_prop(ai_pill_, "ai", ai_on);
+
+    // 坐席信息（侧栏底部）：依据默认外呼账号显示坐席名与分机号
+    if (me_name_ && me_role_) {
+        if (has_acc) {
+            const QString disp = qs(acc.display.empty() ? (acc.name.empty() ? acc.username : acc.name) : acc.display);
+            const QString ext = qs(acc.username);
+            if (me_name_->text() != disp) me_name_->setText(disp);
+            const QString role = QCoreApplication::translate("calldesk", "坐席 · %1").arg(ext);
+            if (me_role_->text() != role) me_role_->setText(role);
+            if (me_avatar_) me_avatar_->set_text(disp);
+        } else {
+            const QString empty_name = QCoreApplication::translate("calldesk", "未配置线路");
+            if (me_name_->text() != empty_name) me_name_->setText(empty_name);
+            const QString empty_role = QCoreApplication::translate("calldesk", "坐席 · —");
+            if (me_role_->text() != empty_role) me_role_->setText(empty_role);
+            if (me_avatar_) me_avatar_->set_text(QCoreApplication::translate("calldesk", "座"));
+        }
+    }
 
     // 坐席状态
     if (snap.active) {

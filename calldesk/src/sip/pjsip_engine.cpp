@@ -947,9 +947,14 @@ void PjsipEngine::Impl::handle_transfer_status(PjsipCall* call,
     if (prm.finalNotify) {
         ev.outcome = (code >= 200 && code < 300) ? TransferOutcome::Succeeded
                                                  : TransferOutcome::Failed;
-    } else if (code >= 100 && code < 400) {
+    } else if (code >= 100 && code < 200) {
+        // 1xx 临时响应（100 Trying / 202 Accepted 等）→ 转接进行中
+        ev.outcome = TransferOutcome::InProgress;
+    } else if (code >= 200 && code < 300) {
+        // 2xx 表示 REFER 已被接受（部分 PBX 直接回 200 而非 NOTIFY）
         ev.outcome = TransferOutcome::InProgress;
     } else {
+        // 4xx / 5xx / 6xx：PBX 拒绝/失败（如 403 Forbidden、404 Not Found、486 Busy）
         ev.outcome = TransferOutcome::Failed;
     }
     post(std::move(ev));

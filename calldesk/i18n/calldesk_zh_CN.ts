@@ -60,9 +60,9 @@
         <location line="+33"/>
         <location line="+721"/>
         <location line="+22"/>
-        <location filename="../src/ui/dialer_view_qt.cpp" line="+195"/>
+        <location filename="../src/ui/dialer_view_qt.cpp" line="+196"/>
         <location line="+117"/>
-        <location filename="../src/ui/main_window_qt.cpp" line="+380"/>
+        <location filename="../src/ui/main_window_qt.cpp" line="+381"/>
         <location filename="../src/ui/settings_view_qt.cpp" line="+431"/>
         <location line="+212"/>
         <location line="+48"/>
@@ -82,7 +82,7 @@
     </message>
     <message>
         <location line="+2"/>
-        <location filename="../src/ui/ai_view_qt.cpp" line="+227"/>
+        <location filename="../src/ui/ai_view_qt.cpp" line="+228"/>
         <location line="+451"/>
         <location line="+149"/>
         <source>测试连接</source>
@@ -95,7 +95,7 @@
     </message>
     <message>
         <location line="+8"/>
-        <source>如：林晓雨 8001</source>
+        <source>坐席显示名，如：客服一组</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
@@ -150,7 +150,7 @@
     </message>
     <message>
         <location line="+1"/>
-        <location filename="../src/ui/transfer_layer_qt.cpp" line="+46"/>
+        <location filename="../src/ui/transfer_layer_qt.cpp" line="+47"/>
         <source>关闭</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1158,7 +1158,7 @@
         <location line="+22"/>
         <location line="+5"/>
         <location line="+8"/>
-        <location filename="../src/ui/main_window_qt.cpp" line="+61"/>
+        <location filename="../src/ui/main_window_qt.cpp" line="+79"/>
         <source>未配置</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1233,7 +1233,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/ui/call_view_qt.cpp" line="+41"/>
+        <location filename="../src/ui/call_view_qt.cpp" line="+42"/>
         <source>当前没有通话</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1262,7 +1262,7 @@
     <message>
         <location line="+6"/>
         <location filename="../src/ui/contacts_view_qt.cpp" line="-253"/>
-        <location filename="../src/ui/incoming_popup_qt.cpp" line="+47"/>
+        <location filename="../src/ui/incoming_popup_qt.cpp" line="+48"/>
         <location filename="../src/ui/record_drawer_qt.cpp" line="+215"/>
         <location filename="../src/ui/ui_util_qt.cpp" line="+103"/>
         <source>客</source>
@@ -1271,8 +1271,8 @@
     <message>
         <location line="+11"/>
         <location filename="../src/ui/contacts_view_qt.cpp" line="+401"/>
-        <location filename="../src/ui/history_view_qt.cpp" line="+45"/>
-        <location filename="../src/ui/recordings_view_qt.cpp" line="+105"/>
+        <location filename="../src/ui/history_view_qt.cpp" line="+46"/>
+        <location filename="../src/ui/recordings_view_qt.cpp" line="+106"/>
         <location filename="../src/ui/ui_util_qt.cpp" line="+37"/>
         <source>呼入</source>
         <translation type="unfinished"></translation>
@@ -1429,9 +1429,9 @@
     </message>
     <message>
         <location line="+4"/>
-        <location filename="../src/ui/main_window_qt.cpp" line="-344"/>
+        <location filename="../src/ui/main_window_qt.cpp" line="-362"/>
         <location line="+129"/>
-        <location line="+224"/>
+        <location line="+242"/>
         <location line="+12"/>
         <source>通话中</source>
         <translation type="unfinished"></translation>
@@ -1934,7 +1934,7 @@
     </message>
     <message>
         <location line="+5"/>
-        <location filename="../src/ui/main_window_qt.cpp" line="-58"/>
+        <location filename="../src/ui/main_window_qt.cpp" line="-76"/>
         <source>未注册</source>
         <translation type="unfinished"></translation>
     </message>
@@ -1997,7 +1997,7 @@
     </message>
     <message>
         <location line="+5"/>
-        <location filename="../src/ui/main_window_qt.cpp" line="+289"/>
+        <location filename="../src/ui/main_window_qt.cpp" line="+307"/>
         <source>没有可用的外呼线路，请先在「账号与线路」启用线路</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2269,7 +2269,7 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location filename="../src/ui/main_window_qt.cpp" line="-562"/>
+        <location filename="../src/ui/main_window_qt.cpp" line="-580"/>
         <location line="+129"/>
         <location line="+61"/>
         <source>拨号工作台</source>
@@ -2373,27 +2373,30 @@
     </message>
     <message>
         <location line="+11"/>
-        <source>林</source>
+        <location line="+212"/>
+        <source>座</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6"/>
-        <source>林晓雨</source>
+        <location line="-206"/>
+        <location line="+202"/>
+        <source>未配置线路</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>坐席 · 8001</source>
+        <location line="-200"/>
+        <location line="+202"/>
+        <source>坐席 · —</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+6"/>
-        <location line="+189"/>
+        <location line="-196"/>
+        <location line="+207"/>
         <source>● 空闲</source>
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="-175"/>
+        <location line="-193"/>
         <source>偏好设置</source>
         <translation type="unfinished"></translation>
     </message>
@@ -2468,7 +2471,12 @@
         <translation type="unfinished"></translation>
     </message>
     <message>
-        <location line="+16"/>
+        <location line="+11"/>
+        <source>坐席 · %1</source>
+        <translation type="unfinished"></translation>
+    </message>
+    <message>
+        <location line="+23"/>
         <source>通话中  ●</source>
         <translation type="unfinished"></translation>
     </message>

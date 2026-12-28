@@ -800,7 +800,7 @@ void AiView::on_fallback_edited() {
     const std::string stored = ctrl_->settings().get_string("ai.handover_fallback", "13800176600");
     const rules::Validation v = rules::validate_fallback_phone(ss(raw));
     if (!v.ok) {
-        host_->toast(QCoreApplication::translate("calldesk", "兜底号码格式不正确，请填写手机号或值班手机"), true);
+        host_->toast(QCoreApplication::translate("calldesk", "兜底号码不能为空，且只能包含数字、字母及 + * # . - ( ) @ : 等字符"), true);
         loading_ = true;
         fallback_->setText(qs(format_dial_display(stored)));
         loading_ = false;

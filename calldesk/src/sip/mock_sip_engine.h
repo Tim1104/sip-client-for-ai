@@ -24,6 +24,8 @@ struct MockSipConfig {
     int register_fail_code_custom = 0;  // 配合 reg_fail_times 使用的失败码（0=超时）
     int dial_ring_ms = 100;
     int dial_connect_ms = 300;     // 从 Ringing 到 Connected（Mock 自动应答对端）
+    bool async_answer = false;     // true：answer() 不立即置 Connected，模拟真实 PJSIP 的异步 onCallState 回调
+    int answer_connect_ms = 20;    // async_answer 下从 answer 到 Connected 的延迟
     bool auto_progress_calls = true;
     int transfer_accepted_ms = 30; // 202 Accepted 延迟
     int transfer_notify_ms = 80;   // NOTIFY 结果延迟（相对 accepted）
@@ -141,7 +143,7 @@ private:
     };
     struct ScheduledEvent {
         int64_t due_ms = 0;
-        enum class Kind { DialRinging, DialConnected, TransferAccepted, TransferResult, ConsultRinging, ConsultConnected } kind;
+        enum class Kind { DialRinging, DialConnected, TransferAccepted, TransferResult, ConsultRinging, ConsultConnected, AnswerConnect } kind;
         std::string call_id;
         std::string target;
         int code = 0;

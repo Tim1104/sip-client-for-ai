@@ -255,7 +255,7 @@ AccountsView::AccountsView(AppController* ctrl, UiHost* host, QWidget* parent)
     f_type_->addItem(QCoreApplication::translate("calldesk", "内线中继"), QStringLiteral("intercom"));
     f_display_ = new QComboBox(body);
     f_display_->setEditable(true);
-    f_display_->lineEdit()->setPlaceholderText(QCoreApplication::translate("calldesk", "如：林晓雨 8001"));
+    f_display_->lineEdit()->setPlaceholderText(QCoreApplication::translate("calldesk", "坐席显示名，如：客服一组"));
     f_user_ = new QComboBox(body);
     f_user_->setEditable(true);
     f_user_->lineEdit()->setPlaceholderText(QCoreApplication::translate("calldesk", "分机号或 SIP 用户名"));

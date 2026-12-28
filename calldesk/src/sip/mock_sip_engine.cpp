@@ -321,6 +321,14 @@ void MockSipEngine::process_events(int64_t now_ms) {
                         emit_state(*c);
                     }
                     break;
+                case ScheduledEvent::Kind::AnswerConnect:
+                    if (c && c->state == CallState::Incoming) {
+                        c->state = CallState::Connected;
+                        c->connected_at_ms = now_ms;
+                        c->sip_final_status = 200;
+                        emit_state(*c);
+                    }
+                    break;
                 case ScheduledEvent::Kind::TransferAccepted:
                     if (c && c->state == CallState::Transferring) {
                         if (listener_) {
@@ -531,6 +539,11 @@ std::string MockSipEngine::incoming_call(const std::string& account_id, const st
 bool MockSipEngine::answer(const std::string& call_id) {
     CallInfo* c = find_call(call_id);
     if (!c || c->state != CallState::Incoming) return false;
+    if (config_.async_answer) {
+        // 模拟真实 PJSIP：answer 只回 200 OK，Connected 由异步回调（下一 tick）触发
+        schedule(now_ms_ + config_.answer_connect_ms, ScheduledEvent::Kind::AnswerConnect, call_id);
+        return true;
+    }
     c->state = CallState::Connected;
     c->connected_at_ms = now_ms_;
     c->sip_final_status = 200;

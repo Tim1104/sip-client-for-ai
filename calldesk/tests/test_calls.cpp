@@ -447,6 +447,37 @@ TEST(calls_incoming_auto_answer_policies) {
     f.cm->hangup();
 }
 
+// 真实 PJSIP answer 是异步的：answer_incoming(true) 时通话尚未接通（answered_==false），
+// set_ai_mode 因前置条件失败；接通（handle_connected）后必须补激活 AI 模式（PRD 6.3）。
+TEST(calls_incoming_auto_ai_async_answer_activates_ai_on_connect) {
+    MockSipConfig cfg;
+    cfg.async_answer = true;
+    CallFixture f(cfg);
+    Account acc;
+    CHECK(f.accounts->get(f.acc_id, acc));
+    acc.ai_auto_receive = true;
+    std::string err;
+    CHECK(f.accounts->save(acc, "", &err));
+    f.engine->upsert_account(acc, "secret");
+    f.advance_until_registered();
+    f.cm->set_ai_available(true);
+
+    std::string id = f.ring_incoming("13800137777");
+    CHECK(!id.empty());
+    // answer 已回 200 但尚未 Connected：此刻 answered_==false，ai_active 尚未生效
+    CallSnapshot s = f.cm->snapshot();
+    CHECK_EQ(s.state, CallState::Incoming);
+    CHECK(!s.ai_active);
+
+    // 推进 tick 让异步 Connected 回调到达 → handle_connected 补激活 AI
+    f.advance(50);
+    s = f.cm->snapshot();
+    CHECK_EQ(s.state, CallState::Connected);
+    CHECK(s.ai_active);  // 关键：异步接通后 AI 模式已自动激活
+    CHECK(s.ai_involved);
+    f.cm->hangup();
+}
+
 TEST(calls_blind_transfer_success_and_failure) {
     CallFixture f;
     std::string err;

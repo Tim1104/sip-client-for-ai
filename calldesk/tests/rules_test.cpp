@@ -84,11 +84,15 @@ void test_handover_fields() {
     std::cout << "[handover fields]\n";
     EXPECT_OK(validate_fallback_phone("138 0017 6600"), "spaces allowed");
     EXPECT_OK(validate_fallback_phone("+86 13800176600"), "plus allowed");
-    EXPECT_OK(validate_fallback_phone("12345"), "5 digits lower bound");
-    EXPECT_ERR(validate_fallback_phone("1234"), "兜底号码格式不正确，请填写手机号或值班手机", "4 digits");
-    EXPECT_ERR(validate_fallback_phone("138-abcd-0000"), "兜底号码格式不正确，请填写手机号或值班手机",
-               "letters rejected");
-    EXPECT_ERR(validate_fallback_phone(""), "兜底号码格式不正确，请填写手机号或值班手机", "empty phone");
+    EXPECT_OK(validate_fallback_phone("12345"), "5 digits");
+    EXPECT_OK(validate_fallback_phone("1234"), "4-digit extension allowed");
+    EXPECT_OK(validate_fallback_phone("852 1234 5678"), "Hong Kong number allowed");
+    EXPECT_OK(validate_fallback_phone("sip:8005@192.168.1.117"), "internal SIP URI allowed");
+    EXPECT_OK(validate_fallback_phone("8005@example.com"), "SIP user@domain allowed");
+    EXPECT_OK(validate_fallback_phone("1006*8005"), "extension with star allowed");
+    EXPECT_ERR(validate_fallback_phone("138&abcd&0000"), "兜底号码不能为空，且只能包含数字、字母及 + * # . - ( ) @ : 等字符",
+               "ampersand rejected");
+    EXPECT_ERR(validate_fallback_phone(""), "兜底号码不能为空，且只能包含数字、字母及 + * # . - ( ) @ : 等字符", "empty phone");
 
     EXPECT_OK(validate_handover_triggers({"ask"}), "one trigger");
     EXPECT_OK(validate_handover_triggers({"ask", "low", "timeout", "barge"}), "four triggers");

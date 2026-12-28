@@ -172,6 +172,7 @@ private:
     bool ai_involved_ = false;
     bool ws_connected_ = false;
     bool ws_requested_ = false;
+    bool pending_ai_mode_ = false;  // 自动 AI 接听在接通前无法置 ai_active，接通后补激活
     bool transfer_in_progress_ = false;
     bool transferred_ = false;
     std::string override_end_reason_;

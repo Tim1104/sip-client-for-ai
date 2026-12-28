@@ -538,7 +538,7 @@ void RecordingsView::load_detail(const std::string& rec_id) {
         tr_state = QCoreApplication::translate("calldesk", "未转写");
     QString info = QStringLiteral("<table width='100%' cellspacing='0' cellpadding='0'>");
     info += kv(QCoreApplication::translate("calldesk", "通话方向"), dir_label(row.direction) + QStringLiteral("（") + qs(acc) + QStringLiteral("）"));
-    info += kv(QCoreApplication::translate("calldesk", "坐席 / 分机"), has_rec && !rec.agent_ext.empty() ? qs(rec.agent_ext) : QStringLiteral("8001"));
+    info += kv(QCoreApplication::translate("calldesk", "坐席 / 分机"), has_rec && !rec.agent_ext.empty() ? qs(rec.agent_ext) : QStringLiteral("—"));
     info += kv(QCoreApplication::translate("calldesk", "开始时间"), fmt_datetime(row.started_at));
     info += kv(QCoreApplication::translate("calldesk", "结束时间"), fmt_datetime(end_ms));
     {

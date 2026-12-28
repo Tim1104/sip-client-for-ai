@@ -530,13 +530,19 @@ void AppController::apply_relay_policy() {
     p.blocked = split_ranges(relay_.policy_blocked_ranges());
     ai_->set_transfer_policy(p);
 
-    // manifest 的 transfer_extension 若在候选中 → 默认转人工目标
+    // manifest 的 transfer_extension 若在候选中 → 默认转人工目标。
+    // 仅在用户尚未手动改过默认目标（仍为内置队列 8005 或为空）时才应用，
+    // 避免每 5 秒的定时同步覆盖用户手动选择的分机/联系人。
     const std::string te = relay_.policy_transfer_extension();
     if (!te.empty()) {
-        for (const auto& t : contacts_.handover_targets()) {
-            if (t.ext == te && settings_.get_string("ai.handover_target") != te) {
-                settings_.set("ai.handover_target", Json(te));
-                break;
+        const std::string cur = settings_.get_string("ai.handover_target");
+        const bool user_untouched = cur.empty() || cur == kBuiltinQueueExt;
+        if (user_untouched && cur != te) {
+            for (const auto& t : contacts_.handover_targets()) {
+                if (t.ext == te) {
+                    settings_.set("ai.handover_target", Json(te));
+                    break;
+                }
             }
         }
     }
@@ -1337,10 +1343,13 @@ void AppController::on_call_ended(const CallRecord& record, bool transferred) {
 
 void AppController::on_transfer_progress(sip::TransferOutcome outcome, int sip_code,
                                          const std::string& target) {
-    (void)sip_code;
-    if (outcome == sip::TransferOutcome::Failed && !target.empty()) {
-        // 失败 Toast 由 CallManager/AiController 路径给出；此处只记录
-        diag_.warn("app", "transfer failed target=" + target, clock_.now_ms());
+    if (outcome == sip::TransferOutcome::Failed) {
+        diag_.warn("app", "transfer failed target=" + target + " sip_code=" + std::to_string(sip_code),
+                   clock_.now_ms());
+        // 人工手动转接失败时给出明确提示（含 SIP 码，便于区分 403 无权限/404 分机不存在/486 忙等）
+        std::string msg = "转接失败，通话已恢复";
+        if (sip_code > 0) msg += "（SIP " + std::to_string(sip_code) + "）";
+        toast(msg, true);
     }
     if (listener_) listener_->on_changed();
 }

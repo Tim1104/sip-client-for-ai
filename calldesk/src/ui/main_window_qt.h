@@ -15,6 +15,7 @@ class QStackedWidget;
 class QSystemTrayIcon;
 
 namespace calldesk::ui {
+class Avatar;
 
 class Toast : public QWidget {
 public:
@@ -80,7 +81,10 @@ private:
     QPushButton* line_pill_ = nullptr;
     QPushButton* ai_pill_ = nullptr;
     QLabel* ai_top_label_ = nullptr;
+    QLabel* me_name_ = nullptr;
+    QLabel* me_role_ = nullptr;
     QLabel* me_state_ = nullptr;
+    Avatar* me_avatar_ = nullptr;
     QStackedWidget* stack_ = nullptr;
     DialerView* dialer_ = nullptr;
     CallView* call_view_ = nullptr;

@@ -92,6 +92,7 @@ void CallManager::begin_incoming(const sip::CallInfo& call) {
     ai_involved_ = false;
     ws_connected_ = false;
     ws_requested_ = false;
+    pending_ai_mode_ = false;
     transfer_in_progress_ = false;
     transferred_ = false;
     connected_at_ms_ = 0;
@@ -234,7 +235,9 @@ bool CallManager::answer_incoming(bool ai_mode, std::string* error) {
     // 来电接听（人工或 AI）都建立 ws 用于实时转写（PRD 6.2 / 6.3）
     ws_requested_ = true;
     if (ai_mode) {
-        set_ai_mode(true);
+        // 自动 AI 接听：此时通话尚未接通（answered_ == false），set_ai_mode 会因前置条件
+        // 失败；改为记录意图，待 handle_connected（真正接通）时再激活 AI 模式。
+        if (!set_ai_mode(true)) pending_ai_mode_ = true;
     } else {
         emit_changed();
     }
@@ -487,6 +490,11 @@ void CallManager::handle_connected() {
         std::max<int64_t>(0, (connected_at_ms_ - started_at_ms_) / 1000));
     record_.result = "answered";
     records_.update(record_);
+    // 自动 AI 接听：接通前因 answered_==false 未能置 ai_active，此处补激活（PRD 6.3）
+    if (pending_ai_mode_) {
+        pending_ai_mode_ = false;
+        set_ai_mode(true);
+    }
 }
 
 void CallManager::finalize_record(const sip::CallInfo& call, int64_t now_arg) {
@@ -592,6 +600,7 @@ void CallManager::handle_ended(const sip::CallInfo& call) {
     finalize_record(call, now_ms());
     active_ = false;
     ws_requested_ = false;
+    pending_ai_mode_ = false;
     transfer_in_progress_ = false;
     override_end_reason_.clear();
     consult_state_ = sip::CallState::Idle;

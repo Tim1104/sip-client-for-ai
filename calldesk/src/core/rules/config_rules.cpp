@@ -15,7 +15,7 @@ constexpr const char* kAgentIdError =
 constexpr const char* kTelemetryUrlError =
     "遥测网关地址需为 https:// 开头（本机调试可用 http://127.0.0.1），且不能带 query 或 fragment";
 constexpr const char* kFallbackPhoneError =
-    "兜底号码格式不正确，请填写手机号或值班手机";
+    "兜底号码不能为空，且只能包含数字、字母及 + * # . - ( ) @ : 等字符";
 constexpr const char* kTriggersError = "至少保留一个触发转人工的条件";
 
 bool has_space(const std::string& s) {
@@ -157,21 +157,23 @@ Validation validate_telemetry_url(const std::string& url) {
 }
 
 Validation validate_fallback_phone(const std::string& raw) {
-    std::string digits;
-    digits.reserve(raw.size());
+    // 兜底号码不做严格格式校验：可能是手机号、香港/国际区号号码，也可能是内部 SIP 号码
+    // （如 sip:8005@192.168.1.117、8005@域、带 * / # 的分机等）。只做「非空 + 基本字符白名单」。
+    std::string s;
+    s.reserve(raw.size());
     for (const char c : raw) {
         if (std::isspace(static_cast<unsigned char>(c))) continue;
-        digits.push_back(c);
+        s.push_back(c);
     }
-    if (digits.empty()) return {false, kFallbackPhoneError};
-
-    std::size_t i = 0;
-    if (digits[0] == '+') i = 1;
-    if (digits.size() - i < 5 || digits.size() - i > 20) return {false, kFallbackPhoneError};
-    for (; i < digits.size(); ++i) {
-        if (!std::isdigit(static_cast<unsigned char>(digits[i]))) {
-            return {false, kFallbackPhoneError};
+    if (s.empty()) return {false, kFallbackPhoneError};
+    for (const char c : s) {
+        if (std::isdigit(static_cast<unsigned char>(c))) continue;
+        if (std::isalpha(static_cast<unsigned char>(c))) continue;  // sip/sips scheme、域名
+        if (c == '+' || c == '*' || c == '#' || c == '.' || c == '-' ||
+            c == '(' || c == ')' || c == '@' || c == ':') {
+            continue;
         }
+        return {false, kFallbackPhoneError};
     }
     return {true, {}};
 }
