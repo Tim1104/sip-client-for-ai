@@ -87,7 +87,8 @@ std::map<std::string, std::string> ai_headers(const std::string& api_key,
                                               const std::string& call_id,
                                               const std::string& caller_number);
 
-// 7.3.12：从主叫号码计算 room_number（仅 extension 且长度 ≥ 3 时返回；否则空串）
+// 7.3.12：room_number = 来电号码本身（提交给 AI / MCP），无 3–6 位限制；
+// 仅匿名/无法解析为合法号码（Unknown）时返回空串。
 std::string room_number_for_caller(const std::string& caller_number);
 
 }  // namespace calldesk::ai

@@ -312,11 +312,11 @@ TEST(ai_url_and_headers) {
     auto h3 = ai_headers("sk-abc", "c-3", "anonymous");
     CHECK_EQ(h3.count("X-SIP-Caller"), static_cast<size_t>(0));
 
-    // room_number 推导（7.3.12）
+    // room_number 推导（7.3.12）：room_number = 来电号码本身，无 3–6 位限制
     CHECK_EQ(room_number_for_caller("8002"), std::string("8002"));
     CHECK_EQ(room_number_for_caller("123"), std::string("123"));
-    CHECK_EQ(room_number_for_caller("13800138000"), std::string(""));
-    CHECK_EQ(room_number_for_caller("+8613800138000"), std::string(""));
+    CHECK_EQ(room_number_for_caller("13800138000"), std::string("13800138000"));
+    CHECK_EQ(room_number_for_caller("+8613800138000"), std::string("+8613800138000"));
     CHECK_EQ(room_number_for_caller("anonymous"), std::string(""));
 }
 

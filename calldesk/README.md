@@ -58,7 +58,7 @@ QT_QPA_PLATFORM=offscreen CALLDESK_DATA_DIR=/tmp/calldesk-data \
   ./build-qt/calldesk.app/Contents/MacOS/calldesk
 ```
 
-常用环境变量：`CALLDESK_OFFLINE=1`（遥测/AI/邮件回退离线桩）、`CALLDESK_FORCE_MOCK_SIP=1`（强制 Mock SIP）、`CALLDESK_DATA_DIR=<目录>`（数据目录）、`CALLDESK_DEMO=0`（不写演示种子）、`CALLDESK_SIP_NO_AUDIO=1`（禁用声卡）、`CALLDESK_SIP_SELFTEST=reg|<号码>` / `CALLDESK_AI_SELFTEST=<分机|test>` / `CALLDESK_SMTP_SELFTEST=host:port:mode`（联调自检）。
+常用环境变量：`CALLDESK_OFFLINE=1`（遥测/AI/邮件回退离线桩）、`CALLDESK_FORCE_MOCK_SIP=1`（强制 Mock SIP）、`CALLDESK_DATA_DIR=<目录>`（数据目录）、`CALLDESK_DEMO=1`（写入演示种子数据，默认不写）、`CALLDESK_SIP_NO_AUDIO=1`（禁用声卡）、`CALLDESK_SIP_SELFTEST=reg|<号码>` / `CALLDESK_AI_SELFTEST=<分机|test>` / `CALLDESK_SMTP_SELFTEST=host:port:mode`（联调自检）。
 
 ### 4. macOS 打包（独立可运行 .app / zip / dmg）
 

@@ -320,8 +320,9 @@ int main(int argc, char** argv) {
         };
         deps.mail_sender = std::make_unique<calldesk::QtSmtpSender>();
     }
+    // 演示种子数据：默认不写（真实环境不应出现假线路/假联系人）；仅显式 CALLDESK_DEMO=1 时写入。
     const bool demo_seed =
-        qEnvironmentVariable("CALLDESK_DEMO") != QLatin1String("0") && apply_env_path.isEmpty();
+        qEnvironmentVariable("CALLDESK_DEMO") == QLatin1String("1") && apply_env_path.isEmpty();
     calldesk::AppController ctrl(paths, std::move(deps), demo_seed);
     std::string init_err;
     if (!ctrl.initialize(&init_err)) {

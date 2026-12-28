@@ -572,8 +572,10 @@ std::map<std::string, std::string> ai_headers(const std::string& api_key,
 
 std::string room_number_for_caller(const std::string& caller_number) {
     const CallerIdent ident = parse_caller_ident(caller_number);
-    if (ident.kind == CallerKind::Extension && ident.number.size() >= 3) return ident.number;
-    return "";
+    // room_number = 来电号码本身（提交给 AI / MCP），无 3–6 位限制；
+    // 仅匿名/无法解析为合法号码（Unknown）时不传。
+    if (ident.kind == CallerKind::Unknown || ident.number.empty()) return "";
+    return ident.number;
 }
 
 }  // namespace calldesk::ai
