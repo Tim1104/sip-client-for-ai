@@ -222,6 +222,13 @@ void HistoryView::reload() {
         q.offset = (page_ - 1) * page_size_;
     }
     const auto rows = ctrl_->records().list(q);
+    // 诊断：记录本次查询的关键结果，便于定位「通话结束后新记录不显示」问题
+    ctrl_->diag().info("ui", "HISTORY_RELOAD range=" + std::to_string(range_) +
+                                 " filter=" + ss(filter_) + " from=" + std::to_string(from) +
+                                 " total=" + std::to_string(total_) +
+                                 " rows=" + std::to_string(rows.size()) +
+                                 " front=" + (rows.empty() ? std::string("-") : rows.front().id),
+                       now);
     const QString sig = QStringLiteral("%1|%2|%3|%4|%5|%6|%7|%8")
                             .arg(filter_, search_)
                             .arg(range_)

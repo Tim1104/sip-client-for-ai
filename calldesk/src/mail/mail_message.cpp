@@ -328,7 +328,11 @@ MailMessage render_call_mail(const MailConfig& config, const MailRenderContext& 
                 } else {
                     MailAttachment a;
                     a.filename = std::filesystem::path(ctx.recording_path).filename().string();
-                    a.content_type = "audio/wav";
+                    // 根据录音文件后缀设置 MIME 类型（WAV 或 MP3）
+                    a.content_type = a.filename.size() >= 4 &&
+                                             a.filename.compare(a.filename.size() - 4, 4, ".mp3") == 0
+                                         ? "audio/mpeg"
+                                         : "audio/wav";
                     a.data = std::move(data);
                     m.attachments.push_back(std::move(a));
                 }

@@ -501,6 +501,9 @@ void AppController::tick() {
     maybe_run_retention();
     // 清理过期 outbox 终态
     if (relay_.enabled() && (now % 3600000) < 60) relay_.cleanup_outbox(now);
+
+    // 邮件队列处理：发送待发送/待重试的通话记录邮件（测试邮件走独立同步路径）
+    mail_.tick(now);
 }
 
 void AppController::ensure_relay_running() {
@@ -1265,6 +1268,11 @@ void AppController::finish_recording_for_call(const CallRecord& record) {
 
 void AppController::on_call_ended(const CallRecord& record, bool transferred) {
     const int64_t now = clock_.now_ms();
+    diag_.info("app", "CALL_ENDED id=" + record.id + " result=" + record.result +
+                           " started_at=" + std::to_string(record.started_at) +
+                           " number=" + record.number + " transferred=" +
+                           (transferred ? std::string("1") : std::string("0")),
+               now);
     finish_recording_for_call(record);
 
     // 转写落库（AI 会话期间累计的转写分段）
