@@ -16,6 +16,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 option(CALLDESK_WITH_QT "构建 Qt 6 客户端目标" ON)
 option(CALLDESK_WITH_PJSIP "启用 PJSIP 适配" ON)
 option(CALLDESK_BUILD_TESTS "构建单元测试" ON)
+option(CALLDESK_WITH_MP3 "启用 MP3 录音编码（依赖 libmp3lame）" ON)
 
 set(CALLDESK_SOURCE_URL "https://gitee.com/calldesk/calldesk" CACHE STRING "关于页显示的开源源码地址")
 
@@ -43,6 +44,18 @@ target_link_libraries(calldesk_core PUBLIC ${CALLDESK_SQLITE_TARGET})
 target_compile_definitions(calldesk_core PUBLIC
   CALLDESK_VERSION="${PROJECT_VERSION}"
   CALLDESK_SOURCE_URL="${CALLDESK_SOURCE_URL}")
+
+# ---- MP3 录音编码（libmp3lame，LGPL-2.0，与 GPL-3.0 兼容）----
+if(CALLDESK_WITH_MP3)
+  find_package(LAME QUIET)
+  if(LAME_FOUND)
+    message(STATUS "LAME found: ${LAME_LIBRARIES}")
+    target_link_libraries(calldesk_core PUBLIC LAME::LAME)
+    target_compile_definitions(calldesk_core PUBLIC CALLDESK_HAVE_MP3=1)
+  else()
+    message(STATUS "libmp3lame not found — MP3 录音不可用，回退 WAV（brew install lame 或 apt install libmp3lame-dev）")
+  endif()
+endif()
 target_compile_options(calldesk_core PRIVATE
   $<$<CXX_COMPILER_ID:MSVC>:/W4>
   $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra -Wpedantic>)

@@ -197,6 +197,8 @@ bool AppController::initialize(std::string* error) {
     std::filesystem::create_directories(rcfg.dir, ec);
     rcfg.sample_rate = 16000;
     rcfg.channels = 2;
+    rcfg.format = media::parse_format(settings_.get_string("recording.format", "wav"));
+    rcfg.mp3_bitrate_kbps = settings_.get_int("recording.mp3_bitrate_kbps", 64);
     media_ = std::make_unique<media::RecordingManager>(rcfg);
     for (const auto& rec : media_->recover_partials()) {
         recordings_.insert_recovered(rec, clock_.now_ms());
@@ -1039,6 +1041,12 @@ void AppController::handle_ai_event(const ai::AiUiEvent& ev) {
                     partial_speaker_ = ev.speaker;
                 }
             } else {
+                // 与上一条 final 完全相同（同 speaker + 同文本）则跳过，避免服务端重复下发导致转写重复
+                if (!segments_.empty() && segments_.back().speaker == ev.speaker &&
+                    segments_.back().text == ev.text) {
+                    partial_open_ = false;
+                    break;
+                }
                 if (partial_open_ && partial_speaker_ == ev.speaker && !segments_.empty() &&
                     segments_.back().text.size() <= ev.text.size() &&
                     ev.text.compare(0, segments_.back().text.size(), segments_.back().text) == 0) {
@@ -1077,9 +1085,7 @@ void AppController::handle_ai_event(const ai::AiUiEvent& ev) {
 void AppController::start_auto_recording(const CallSnapshot& snapshot) {
     if (!media_ || !calls_ || tracked_record_id_.empty()) return;
     if (media_->is_recording(snapshot.call_id)) return;
-    // 内线不录音（PRD 6.10.2）
-    const CallRecord& rec = calls_->current_record();
-    if (rec.caller_kind == "extension") return;
+    // 内线通话同样录音（历史约定「内线不录音」已放宽：测试/审计场景需要保留内线录音与转写）
     std::string err;
     const std::string rid = media_->start(snapshot.call_id, tracked_record_id_, clock_.now_ms(), &err);
     if (rid.empty()) {

@@ -87,11 +87,14 @@ std::string RecordingManager::next_recording_id(int64_t now_ms) {
             if (!mit->is_regular_file(ec)) continue;
             const std::string name = mit->path().filename().string();
             const std::string prefix = "rec-" + date + "-";
-            // 形如 rec-YYYYMMDD-HHMM-NN.wav / .wav.part
+            // 形如 rec-YYYYMMDD-HHMM-NN.wav / .wav.part / .mp3 / .mp3.part
             if (name.size() >= prefix.size() + 8 && name.compare(0, prefix.size(), prefix) == 0 &&
                 name[prefix.size() + 4] == '-') {
-                if (name.compare(name.size() - 4, 4, ".wav") == 0 ||
-                    name.compare(name.size() - 9, 9, ".wav.part") == 0) {
+                const bool is_wav = name.compare(name.size() - 4, 4, ".wav") == 0 ||
+                                    name.compare(name.size() - 9, 9, ".wav.part") == 0;
+                const bool is_mp3 = name.compare(name.size() - 4, 4, ".mp3") == 0 ||
+                                    name.compare(name.size() - 9, 9, ".mp3.part") == 0;
+                if (is_wav || is_mp3) {
                     try {
                         const int seq = std::stoi(name.substr(prefix.size() + 5, 2));
                         if (seq > best) best = seq;
@@ -134,7 +137,8 @@ std::string RecordingManager::start(const std::string& call_id, const std::strin
     const fs::path subdir = fs::path(cfg_.dir) / two_digits(local.year % 100).insert(0, "20") /
                             two_digits(local.month);
     const std::string id = next_recording_id(now_ms);
-    const std::string file_name = id + ".wav";
+    const RecordingFormat fmt = cfg_.format;
+    const std::string file_name = id + format_ext(fmt);
     fs::create_directories(subdir, ec);
     if (ec) {
         if (error) *error = "无法创建录音目录";
@@ -143,11 +147,16 @@ std::string RecordingManager::start(const std::string& call_id, const std::strin
     const fs::path final_path = subdir / file_name;
     const fs::path part_path = subdir / (file_name + ".part");
 
-    WavInfo info;
-    info.sample_rate = cfg_.sample_rate;
-    info.channels = cfg_.channels;
-    auto writer = std::make_unique<WavWriter>();
-    if (!writer->open(part_path.string(), info, error)) return std::string();
+    std::unique_ptr<IAudioFileWriter> writer;
+    if (fmt == RecordingFormat::kMp3) {
+        auto* m = new Mp3FileWriter(cfg_.mp3_bitrate_kbps);
+        writer.reset(m);
+        if (!m->open(part_path.string(), cfg_.sample_rate, cfg_.channels, error)) return std::string();
+    } else {
+        auto* w = new WavFileWriter();
+        writer.reset(w);
+        if (!w->open(part_path.string(), cfg_.sample_rate, cfg_.channels, error)) return std::string();
+    }
 
     ActiveRecording ar;
     ar.call_id = call_id;
@@ -156,6 +165,7 @@ std::string RecordingManager::start(const std::string& call_id, const std::strin
     ar.file_name = file_name;
     ar.final_path = final_path.string();
     ar.part_path = part_path.string();
+    ar.format = fmt;
     ar.started_at_ms = now_ms;
     active_[call_id] = {std::move(ar), std::move(writer)};
     return id;
@@ -169,7 +179,7 @@ bool RecordingManager::append(const std::string& call_id, const int16_t* left, c
         return false;
     }
     ActiveRecording& ar = it->second.first;
-    WavWriter& w = *it->second.second;
+    IAudioFileWriter& w = *it->second.second;
     bool ok = true;
     if (ar.paused) {
         ok = w.append_silence(frames, error);
@@ -202,7 +212,7 @@ bool RecordingManager::stop(const std::string& call_id, int64_t /*now_ms*/, Fini
         return false;
     }
     ActiveRecording ar = it->second.first;
-    WavWriter& w = *it->second.second;
+    IAudioFileWriter& w = *it->second.second;
     const uint64_t data_bytes = w.data_bytes();
     if (!w.finalize(error)) {
         return false;
@@ -217,10 +227,12 @@ bool RecordingManager::stop(const std::string& call_id, int64_t /*now_ms*/, Fini
         out->recording_id = ar.recording_id;
         out->file_name = ar.file_name;
         out->file_path = ar.final_path;
+        out->format = format_name(ar.format);
         out->call_id = ar.call_id;
         out->call_record_id = ar.call_record_id;
         out->data_bytes = data_bytes;
-        out->size_bytes = data_bytes + 44;
+        // WAV 含 44 字节头；MP3 无固定头，直接为编码后字节数
+        out->size_bytes = data_bytes + (ar.format == RecordingFormat::kWav ? 44 : 0);
         out->duration_sec = seconds_for_bytes(data_bytes, cfg_.sample_rate, cfg_.channels);
         out->sample_rate = cfg_.sample_rate;
         out->channels = cfg_.channels;
@@ -258,20 +270,29 @@ std::vector<RecoveredRecording> RecordingManager::recover_partials(std::string* 
     }
     std::sort(parts.begin(), parts.end());
     for (const fs::path& part : parts) {
+        const std::string ext = part.extension().string();  // ".part"
+        // 去掉 .part 得到 rec-xxx.wav 或 rec-xxx.mp3
+        fs::path final = part;
+        final.replace_extension("");
+        const std::string fname = final.filename().string();
+        const bool is_mp3 = fname.size() >= 4 && fname.compare(fname.size() - 4, 4, ".mp3") == 0;
         uint64_t data = 0;
-        if (!WavWriter::repair_header(part.string(), &data, error)) {
+        if (is_mp3) {
+            // MP3 无需修复头；取文件实际字节数作为编码后大小
+            std::error_code sz_ec;
+            data = static_cast<uint64_t>(fs::file_size(part, sz_ec));
+            if (sz_ec) data = 0;
+        } else if (!WavWriter::repair_header(part.string(), &data, error)) {
             if (error) *error += "（" + part.filename().string() + "）";
             continue;
         }
-        fs::path final = part;
-        final.replace_extension("");  // rec-xxx.wav.part → rec-xxx.wav
         fs::rename(part, final, ec);
         if (ec) continue;
         RecoveredRecording r;
         r.file_name = final.filename().string();
         r.recording_id = final.stem().string();
         r.file_path = final.string();
-        r.size_bytes = data + 44;
+        r.size_bytes = is_mp3 ? data : data + 44;
         r.duration_sec = seconds_for_bytes(data, cfg_.sample_rate, cfg_.channels);
         out.push_back(r);
     }
@@ -303,7 +324,9 @@ int RecordingManager::count_in_month(int64_t now_ms) const {
         if (!mit->is_regular_file(ec)) continue;
         const std::string name = mit->path().filename().string();
         if (name.size() < 18 || name.compare(0, 4, "rec-") != 0) continue;
-        if (name.size() < 4 || name.compare(name.size() - 4, 4, ".wav") != 0) continue;
+        if (name.size() < 4) continue;
+        const std::string suf = name.substr(name.size() - 4);
+        if (suf != ".wav" && suf != ".mp3") continue;
         const std::string ym = date_compact(now_ms, true).substr(0, 6);
         if (name.compare(4, 6, ym) == 0) ++count;
     }

@@ -184,6 +184,8 @@ private:
     bool bot_speaking_ = false;
     bool bot_generating_ = false;
     bool bot_tts_ = false;
+    // bot-transcription 与 bot-output 对同一句 AI 回复会重复下发，记录上一句去重
+    std::string last_bot_transcript_;
 
     bool no_response_armed_ = false;
     int64_t no_response_deadline_ms_ = 0;

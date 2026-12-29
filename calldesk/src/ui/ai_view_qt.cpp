@@ -485,6 +485,9 @@ AiView::AiView(AppController* ctrl, UiHost* host, QWidget* parent)
         key_->setEchoMode(QLineEdit::Password);
         key_->setMaxLength(256);
         key_->setPlaceholderText(QCoreApplication::translate("calldesk", "输入 API Key（sk-…）"));
+        welcome_ = new QLineEdit(c);
+        welcome_->setMaxLength(200);
+        welcome_->setPlaceholderText(QCoreApplication::translate("calldesk", "如：您好，这里是云栖客服中心，请问有什么可以帮您？"));
         sample_up_ = new QComboBox(c);
         sample_up_->addItem(QCoreApplication::translate("calldesk", "16 kHz（默认）"), 16000);
         sample_up_->addItem(QStringLiteral("8 kHz"), 8000);
@@ -506,9 +509,13 @@ AiView::AiView(AppController* ctrl, UiHost* host, QWidget* parent)
                                 QCoreApplication::translate("calldesk", "请求头 Authorization: Bearer <API Key>（sk- 开头按 API Key 处理）；修改后在下次通话建立连接时生效"),
                                 c),
                      2, 0, 1, 2);
-        g->addWidget(form_field(QCoreApplication::translate("calldesk", "上行采样率（客户 → AI）"), sample_up_, QString(), c), 3, 0);
-        g->addWidget(form_field(QCoreApplication::translate("calldesk", "下行采样率（AI → 客户）"), sample_down_, QString(), c), 3, 1);
-        g->addWidget(form_field(QCoreApplication::translate("calldesk", "帧长"), frame_, QString(), c), 4, 0);
+        g->addWidget(form_field(QCoreApplication::translate("calldesk", "首句问候语"), welcome_,
+                                QCoreApplication::translate("calldesk", "AI 连接成功后自动发送给 AI 的第一句话（触发开场白）；留空则使用默认 \"Hello!\""),
+                                c),
+                     3, 0, 1, 2);
+        g->addWidget(form_field(QCoreApplication::translate("calldesk", "上行采样率（客户 → AI）"), sample_up_, QString(), c), 4, 0);
+        g->addWidget(form_field(QCoreApplication::translate("calldesk", "下行采样率（AI → 客户）"), sample_down_, QString(), c), 4, 1);
+        g->addWidget(form_field(QCoreApplication::translate("calldesk", "帧长"), frame_, QString(), c), 5, 0);
         auto* save_wrap = new QWidget(c);
         auto* swl = new QVBoxLayout(save_wrap);
         swl->setContentsMargins(0, 0, 0, 0);
@@ -517,7 +524,7 @@ AiView::AiView(AppController* ctrl, UiHost* host, QWidget* parent)
         auto* conn_btn = btn(QCoreApplication::translate("calldesk", "保存连接配置"), "ai", save_wrap);
         conn_btn->setFocusPolicy(Qt::NoFocus);
         swl->addWidget(conn_btn);
-        g->addWidget(save_wrap, 4, 1);
+        g->addWidget(save_wrap, 5, 1);
         g->setColumnStretch(0, 1);
         g->setColumnStretch(1, 1);
         v->addLayout(g);
@@ -730,6 +737,7 @@ void AiView::refresh_policy() {
     endpoint_->setText(qs(s.get_string("ai.endpoint", "")));
     endpoint_->setCursorPosition(0);
     agent_->setText(qs(s.get_string("ai.agent_id", "")));
+    welcome_->setText(qs(s.get_string("ai.welcome", "")));
     key_->clear();
     key_->setPlaceholderText(ctrl_->ai().has_api_key() ? QCoreApplication::translate("calldesk", "已保存，输入以修改")
                                                        : QCoreApplication::translate("calldesk", "输入 API Key（sk-…）"));
@@ -770,6 +778,7 @@ bool AiView::save_connection(bool announce) {
     std::string err;
     const bool ok = s.set("ai.endpoint", Json(endpoint), &err) &&
                     s.set("ai.agent_id", Json(rules::normalize_uuid(agent_raw)), &err) &&
+                    s.set("ai.welcome", Json(ss(welcome_->text().trimmed())), &err) &&
                     s.set("ai.sample_rate_up", Json(sample_up_->currentData().toInt()), &err) &&
                     s.set("ai.sample_rate_down", Json(sample_down_->currentData().toInt()), &err) &&
                     s.set("ai.frame_ms", Json(frame_->currentData().toInt()), &err);

@@ -489,6 +489,7 @@ private:
     QLineEdit* endpoint_ = nullptr;
     QLineEdit* agent_ = nullptr;
     QLineEdit* key_ = nullptr;
+    QLineEdit* welcome_ = nullptr;
     QComboBox* sample_up_ = nullptr;
     QComboBox* sample_down_ = nullptr;
     QComboBox* frame_ = nullptr;

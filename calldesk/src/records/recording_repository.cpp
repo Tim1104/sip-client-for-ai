@@ -122,7 +122,8 @@ bool RecordingRepository::insert(const media::FinishedRecording& rec, int64_t re
             "sample_rate, channels, size_bytes, duration_sec, retention_until, deleted_at, created_at) "
             "VALUES(?,?,?,?,?,?,?,?,?,?,NULL,?);",
             {SqlValue::text(rec.recording_id), SqlValue::text(rec.call_record_id),
-             SqlValue::text(rec.file_name), SqlValue::text(rec.file_path), SqlValue::text("wav"),
+             SqlValue::text(rec.file_name), SqlValue::text(rec.file_path),
+             SqlValue::text(rec.format.empty() ? "wav" : rec.format),
              SqlValue::integer(rec.sample_rate), SqlValue::integer(rec.channels),
              SqlValue::integer(static_cast<int64_t>(rec.size_bytes)),
              SqlValue::integer(rec.duration_sec), SqlValue::integer(retention_until),
@@ -140,12 +141,15 @@ bool RecordingRepository::insert(const media::FinishedRecording& rec, int64_t re
 
 bool RecordingRepository::insert_recovered(const media::RecoveredRecording& rec, int64_t now_ms,
                                            std::string* error) {
+    const bool is_mp3 = rec.file_name.size() >= 4 &&
+                        rec.file_name.compare(rec.file_name.size() - 4, 4, ".mp3") == 0;
     return db_.exec(
         "INSERT OR IGNORE INTO recordings(id, call_record_id, file_name, file_path, format, "
         "sample_rate, channels, size_bytes, duration_sec, retention_until, deleted_at, created_at) "
         "VALUES(?,?,?,?,?,?,?,?,?,NULL,NULL,?);",
         {SqlValue::text(rec.recording_id), SqlValue::text(""), SqlValue::text(rec.file_name),
-         SqlValue::text(rec.file_path), SqlValue::text("wav"), SqlValue::integer(16000),
+         SqlValue::text(rec.file_path), SqlValue::text(is_mp3 ? "mp3" : "wav"),
+         SqlValue::integer(16000),
          SqlValue::integer(2), SqlValue::integer(static_cast<int64_t>(rec.size_bytes)),
          SqlValue::integer(rec.duration_sec), SqlValue::integer(now_ms)},
         error);

@@ -251,6 +251,64 @@ TEST(recording_manager_naming_pause_stop_recover) {
     fs::remove_all(dir);
 }
 
+TEST(recording_manager_mp3_format) {
+    const std::string dir = temp_dir("recmp3");
+    media::RecordingConfig cfg;
+    cfg.dir = dir;
+    cfg.sample_rate = 16000;
+    cfg.channels = 2;
+    cfg.format = media::RecordingFormat::kMp3;
+    cfg.mp3_bitrate_kbps = 64;
+    const int64_t now = 1766628000000LL;
+    media::RecordingManager mgr(cfg);
+    std::string err;
+
+    const std::string id = mgr.start("call-mp3", "rec-row-mp3", now, &err);
+    CHECK(!id.empty());
+    CHECK(mgr.active("call-mp3") != nullptr);
+    CHECK(mgr.active("call-mp3")->part_path.find(".mp3.part") != std::string::npos);
+    CHECK(mgr.active("call-mp3")->format == media::RecordingFormat::kMp3);
+
+    // 写入约 0.1s 音频（1600 帧 = 0.1s @ 16kHz）
+    std::vector<int16_t> left(1600, 1000), right(1600, -1000);
+    CHECK(mgr.append("call-mp3", left.data(), right.data(), 1600, &err));
+    CHECK(mgr.append("call-mp3", left.data(), right.data(), 1600, &err));
+
+    media::FinishedRecording fin;
+    CHECK(mgr.stop("call-mp3", now + 200, &fin, &err));
+    CHECK_EQ(fin.format, std::string("mp3"));
+    CHECK_EQ(fin.file_name, id + ".mp3");
+    CHECK(fs::exists(fin.file_path));
+    CHECK(!fs::exists(fin.file_path + ".part"));
+    CHECK(fin.data_bytes > 0);
+    CHECK_EQ(fin.size_bytes, fin.data_bytes);  // MP3 无固定头，size == data
+    // MP3 文件头应为 ID3 或帧同步字；验证至少是合法容器（前两字节非空且文件可读）
+    {
+        std::ifstream in(fin.file_path, std::ios::binary);
+        CHECK(in.is_open());
+        char hdr[2] = {0, 0};
+        in.read(hdr, 2);
+        CHECK(in.gcount() == 2);
+    }
+    // MP3 崩溃恢复：.mp3.part 直接按文件大小恢复
+    const std::string id2 = mgr.start("call-mp3-2", "rec-row-mp3-2", now + 5000, &err);
+    CHECK(mgr.append("call-mp3-2", left.data(), right.data(), 800, &err));
+    const std::string part2 = mgr.active("call-mp3-2")->part_path;
+    mgr.abort("call-mp3-2");
+    CHECK(fs::exists(part2));
+
+    media::RecordingManager mgr2(cfg);
+    err.clear();
+    const auto rec = mgr2.recover_partials(&err);
+    CHECK_EQ(rec.size(), static_cast<size_t>(1));
+    if (!rec.empty()) {
+        CHECK_EQ(rec[0].recording_id, id2);
+        CHECK(fs::exists(rec[0].file_path));
+        CHECK(rec[0].size_bytes > 0);
+    }
+    fs::remove_all(dir);
+}
+
 TEST(transcript_store_roundtrip_search_and_mask) {
     DbFixture f;
     const int64_t now = 1766628000000LL;

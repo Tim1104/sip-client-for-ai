@@ -771,9 +771,11 @@ void PjsipEngine::Impl::handle_call_state(PjsipCall* call, pj::OnCallStateParam&
 void PjsipEngine::Impl::handle_media_state(PjsipCall* call) { wire_call_audio(call); }
 
 void PjsipEngine::Impl::wire_call_audio(PjsipCall* call) {
-    if (!audio_enabled || !call) return;
+    if (!call) return;
     if (call->consult) {
-        // 咨询转腿（PRD 6.4）：仅接通本地麦 ↔ 通话与通话 ↔ 扬声器；不参与录音 tap 与 AI 注入
+        // 咨询转腿（PRD 6.4）：仅接通本地麦 ↔ 通话与通话 ↔ 扬声器；不参与录音 tap 与 AI 注入。
+        // 无声卡模式（服务器/CI）下无物理声卡，直接跳过接线，避免触碰 null 设备。
+        if (!audio_enabled) return;
         try {
             pj::AudioMedia aud_med = call->getAudioMedia(-1);
             pj::AudDevManager& mgr = ep->audDevManager();
@@ -792,6 +794,8 @@ void PjsipEngine::Impl::wire_call_audio(PjsipCall* call) {
     try {
         pj::AudioMedia aud_med = call->getAudioMedia(-1);
         pj::AudDevManager& mgr = ep->audDevManager();
+        // 无声卡模式下 getCaptureDevMedia/getPlaybackDevMedia 返回 null 设备引用，不抛异常；
+        // 后续对物理声卡的 startTransmit/stopTransmit 会跳过，但纯软件 tap/注入端口照常工作。
         pj::AudioMedia& cap = mgr.getCaptureDevMedia();
         pj::AudioMedia& play = mgr.getPlaybackDevMedia();
         if (!call->audio.load()) {
@@ -817,18 +821,23 @@ void PjsipEngine::Impl::wire_call_audio(PjsipCall* call) {
         try { a->inj_port->stopTransmit(a->aud_med); } catch (pj::Error&) {}
         try { a->inj_port->stopTransmit(a->play_dev); } catch (pj::Error&) {}
         a->aud_med = aud_med;
-        // tap 链路：麦克风 → 左声道收集；通话媒体 → 远端客户收集
-        a->cap_dev.startTransmit(*a->cap_port);
+        // 远端客户 tap → 录音右声道 / AI 上行（纯软件端口，无声卡模式也建立）
         a->aud_med.startTransmit(*a->rem_port);
-        // 听筒链路：远端客户 → 扬声器
-        a->aud_med.startTransmit(a->play_dev);
-        // AI 注入链路：AI TTS → 通话媒体；同时送扬声器便于坐席监听（队列空时为空帧/静音）
+        // AI 注入链路：AI TTS → 通话媒体（无声卡模式核心路径，AI 播报送给客户）
         a->inj_port->startTransmit(a->aud_med);
-        a->inj_port->startTransmit(a->play_dev);
-        // 上行链路：本地麦 → 通话媒体（用户静音或 AI 接管抑制时断开）
-        if (!call->muted.load() && !call->suppressed.load()) a->cap_dev.startTransmit(a->aud_med);
+        if (audio_enabled) {
+            // 有物理声卡才接麦克风/扬声器链路（坐席可听可说）
+            // tap 链路：麦克风 → 左声道收集
+            a->cap_dev.startTransmit(*a->cap_port);
+            // 听筒链路：远端客户 → 扬声器
+            a->aud_med.startTransmit(a->play_dev);
+            // AI 注入同时送扬声器便于坐席监听（队列空时为空帧/静音）
+            a->inj_port->startTransmit(a->play_dev);
+            // 上行链路：本地麦 → 通话媒体（用户静音或 AI 接管抑制时断开）
+            if (!call->muted.load() && !call->suppressed.load()) a->cap_dev.startTransmit(a->aud_med);
+        }
         a->wired = true;
-        sip_log("audio wired call=%s", call->internal_id.c_str());
+        sip_log("audio wired call=%s (no_snd=%d)", call->internal_id.c_str(), audio_enabled ? 0 : 1);
     } catch (pj::Error& e) {
         sip_log("media wiring failed: %s", e.info().c_str());
     }
@@ -859,6 +868,7 @@ void PjsipEngine::Impl::release_call_audio(PjsipCall* call) {
 
 void PjsipEngine::Impl::update_uplink(PjsipCall* call) {
     if (!call) return;
+    if (!audio_enabled) return;  // 无声卡模式无麦克风，上行链路不接线
     CallAudio* a = call->audio.load();
     if (!a || !a->wired) return;
     const bool allow = !call->muted.load() && !call->suppressed.load();

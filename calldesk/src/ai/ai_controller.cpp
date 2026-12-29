@@ -164,6 +164,9 @@ bool AiController::ensure_session(const CallSnapshot& snap, std::string* error) 
     }
     cfg.timeout_to_human_sec = timeout_to_human_sec_;
     cfg.ws_reconnect_max = settings_.get_int("ai.ws_reconnect_max", 3);
+    // 首句问候语：AI 连接成功后自动发送，可在 AI 接入页配置（空则回退默认 "Hello!"）
+    const std::string welcome = rules::trim(settings_.get_string("ai.welcome", ""));
+    cfg.first_sentence_text = welcome.empty() ? "Hello!" : welcome;
 
     transport_ = transport_factory_();
     if (!transport_) {
@@ -481,7 +484,10 @@ void AiController::on_ai_farewell_complete(FarewellAction action, const std::str
     if (action == FarewellAction::HangUp) {
         pending_action_ = PendingAction::None;
         pending_target_.clear();
-        calls_.hangup_as_ai();
+        std::string err;
+        if (!calls_.hangup_as_ai(&err)) {
+            toast("AI 挂断失败：" + err, true);
+        }
         return;
     }
     const std::string dest = target.empty() ? pending_target_ : target;

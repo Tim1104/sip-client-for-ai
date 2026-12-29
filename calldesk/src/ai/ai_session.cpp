@@ -63,6 +63,7 @@ bool AiSession::open(std::string* error) {
     bot_speaking_ = false;
     bot_generating_ = false;
     bot_tts_ = false;
+    last_bot_transcript_.clear();
     no_response_armed_ = false;
     no_response_deadline_ms_ = 0;
     farewell_ = false;
@@ -210,7 +211,11 @@ void AiSession::complete_tool_call(const ToolCall& call, const Json& result) {
 }
 
 void AiSession::begin_farewell(FarewellAction action, const std::string& target) {
-    if (state_ != AiSessionState::Active || farewell_) return;
+    if (state_ != AiSessionState::Active || farewell_) {
+        log("begin_farewell 忽略 state=" + std::string(to_string(state_)) +
+            " farewell=" + (farewell_ ? "true" : "false"));
+        return;
+    }
     farewell_ = true;
     farewell_fired_ = false;
     farewell_audio_seen_ = false;
@@ -221,6 +226,8 @@ void AiSession::begin_farewell(FarewellAction action, const std::string& target)
     farewell_action_ = action;
     farewell_target_ = target;
     clear_no_response();
+    log("begin_farewell action=" +
+        std::string(action == FarewellAction::Transfer ? "Transfer" : "HangUp"));
 }
 
 void AiSession::fire_farewell() {
@@ -228,6 +235,8 @@ void AiSession::fire_farewell() {
     farewell_fired_ = true;
     farewell_ = false;
     farewell_silence_deadline_ms_ = 0;
+    log("fire_farewell action=" +
+        std::string(farewell_action_ == FarewellAction::Transfer ? "Transfer" : "HangUp"));
     if (listener_) listener_->on_ai_farewell_complete(farewell_action_, farewell_target_);
 }
 
@@ -273,11 +282,20 @@ void AiSession::handle_rtvi(const RtviMessage& msg) {
     } else if (type == "bot-transcription") {
         clear_no_response();
         const std::string text = msg.data.at("text").str();
-        if (!text.empty() && listener_) listener_->on_ai_transcript("ai", text, true);
+        // 服务端可能对同一句回复重复下发 bot-transcription（如重新生成/播报），
+        // 与上一句完全一致则跳过，避免转写重复。
+        if (!text.empty() && text != last_bot_transcript_) {
+            last_bot_transcript_ = text;
+            if (listener_) listener_->on_ai_transcript("ai", text, true);
+        }
     } else if (type == "bot-output") {
         clear_no_response();
+        // 服务端对同一句 AI 回复常同时下发 bot-transcription 与 bot-output，
+        // 内容相同；若与上一句转写一致则跳过，避免转写重复。
         const std::string text = msg.data.at("text").str();
-        if (!text.empty() && listener_) listener_->on_ai_transcript("ai", text, true);
+        if (!text.empty() && text != last_bot_transcript_ && listener_) {
+            listener_->on_ai_transcript("ai", text, true);
+        }
     } else if (type == "bot-tts-started") {
         bot_tts_ = true;
     } else if (type == "bot-tts-stopped") {

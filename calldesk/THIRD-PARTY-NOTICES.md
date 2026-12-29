@@ -13,6 +13,7 @@
 | SQLite | 本地数据 | Public Domain | 计划引入（M1） |
 | libcurl | HTTPS（遥测、更新、SMTP） | curl License（MIT 类） | 计划引入（M5） |
 | libsndfile | 录音 WAV 写入 | LGPL-2.1 | 计划引入（M3） |
+| LAME (libmp3lame) | 录音 MP3 编码（可选，`CALLDESK_WITH_MP3=OFF` 可禁用） | LGPL-2.0 | 已引入 |
 | Sparkle 2 | macOS 更新 | MIT | 计划引入（M6） |
 | WinSparkle | Windows 更新 | MIT | 计划引入（M6） |
 
